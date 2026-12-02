@@ -3,16 +3,26 @@ package com.redsaludandina.shared.infrastructure.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.nimbusds.jose.EncryptionMethod;
 import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWEAlgorithm;
+import com.nimbusds.jose.JWEHeader;
+import com.nimbusds.jose.JWEObject;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.Payload;
+import com.nimbusds.jose.crypto.RSADecrypter;
+import com.nimbusds.jose.crypto.RSAEncrypter;
 import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -23,10 +33,15 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /**
- * Cognito emite el JWT en producción. Aquí se firma uno localmente y se verifica con el mismo
- * decodificador Nimbus que usa el resource server ({@code oauth2ResourceServer().jwt()}).
+ * JWT anidado (RFC 7519 §5.2, RFC 7516): se firma con RS256 y luego se cifra con RSA-OAEP-256 y
+ * A256GCM. La clave pública se imprime; la privada no sale de la prueba. Cognito, en producción,
+ * sigue emitiendo un JWS que el resource server verifica con su JWKS.
  */
 class JwtVerificationTest {
+
+    private static final String ISSUER = "https://cognito-idp.us-east-1.amazonaws.com/local-pool";
+
+    private static final String CLIENT_ID = "redsalud-local";
 
     @AfterEach
     void clearSecurityContext() {
@@ -34,27 +49,46 @@ class JwtVerificationTest {
     }
 
     @Test
-    void aSignedTokenVerifiesAndExposesTheSubject() throws Exception {
-        RSAKey key = key();
-        String token = sign(key, "med-1", Instant.now().plusSeconds(300));
-        System.out.println("JWT: " + token);
+    void anEncryptedTokenHidesTheSubjectUntilItIsDecrypted() throws Exception {
+        RSAKey signing = signingKey();
+        RSAKey encryption = encryptionKey();
+        String token = encrypt(sign(signing, "med-1", Instant.now().plusSeconds(300)), encryption);
+        System.out.println("JWE: " + token);
+        System.out.println("PUBLIC_SIG: " + signing.toPublicJWK().toJSONString());
+        System.out.println("PUBLIC_ENC: " + encryption.toPublicJWK().toJSONString());
 
-        Jwt jwt = decoder(key).decode(token);
+        assertThat(token.split("\\.")).hasSize(5);
+        assertThat(token).doesNotContain("med-1");
+        assertThat(signing.toPublicJWK().isPrivate()).isFalse();
+        assertThat(encryption.toPublicJWK().isPrivate()).isFalse();
+        Jwt jwt = verify(token, encryption, signing);
 
         assertThat(jwt.getSubject()).isEqualTo("med-1");
+        assertThat(jwt.getIssuer()).hasToString(ISSUER);
+        assertThat(jwt.getClaimAsString("token_use")).isEqualTo("access");
     }
 
     @Test
-    void aTokenSignedByAnotherKeyIsRejected() throws Exception {
-        String token = sign(key(), "med-1", Instant.now().plusSeconds(300));
+    void aTokenEncryptedForAnotherKeyIsRejected() throws Exception {
+        String token = encrypt(sign(signingKey(), "med-1", Instant.now().plusSeconds(300)), encryptionKey());
 
-        assertThatThrownBy(() -> decoder(key()).decode(token)).isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> decrypt(token, encryptionKey())).isInstanceOf(JOSEException.class);
+    }
+
+    @Test
+    void aDecryptedTokenSignedByAnotherKeyIsRejected() throws Exception {
+        RSAKey encryption = encryptionKey();
+        String token = encrypt(sign(signingKey(), "med-1", Instant.now().plusSeconds(300)), encryption);
+        SignedJWT signed = decrypt(token, encryption);
+
+        assertThatThrownBy(() -> decoder(signingKey()).decode(signed.serialize())).isInstanceOf(JwtException.class);
     }
 
     @Test
     void theResolverReadsTheSubjectFromTheVerifiedJwt() throws Exception {
-        RSAKey key = key();
-        Jwt jwt = decoder(key).decode(sign(key, "med-1", Instant.now().plusSeconds(300)));
+        RSAKey signing = signingKey();
+        RSAKey encryption = encryptionKey();
+        Jwt jwt = verify(encrypt(sign(signing, "med-1", Instant.now().plusSeconds(300)), encryption), encryption, signing);
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
         AuthenticatedUserResolver resolver = new AuthenticatedUserResolver(false);
 
@@ -63,26 +97,86 @@ class JwtVerificationTest {
         assertThat(userId).isEqualTo("med-1");
     }
 
-    private static RSAKey key() throws JOSEException {
-        return new RSAKeyGenerator(2048).keyID("test-key").generate();
+    private static Jwt verify(String token, RSAKey encryption, RSAKey signing) throws Exception {
+        return decoder(signing).decode(decrypt(token, encryption).serialize());
+    }
+
+    private static RSAKey signingKey() throws JOSEException {
+        return new RSAKeyGenerator(2048).keyID("sig-key").keyUse(KeyUse.SIGNATURE).algorithm(JWSAlgorithm.RS256).generate();
+    }
+
+    private static RSAKey encryptionKey() throws JOSEException {
+        return new RSAKeyGenerator(2048)
+                .keyID("enc-key")
+                .keyUse(KeyUse.ENCRYPTION)
+                .algorithm(JWEAlgorithm.RSA_OAEP_256)
+                .generate();
     }
 
     private static NimbusJwtDecoder decoder(RSAKey key) throws JOSEException {
         return NimbusJwtDecoder.withPublicKey(key.toRSAPublicKey()).build();
     }
 
-    private static String sign(RSAKey key, String subject, Instant expiresAt) throws JOSEException {
+    private static SignedJWT sign(RSAKey key, String subject, Instant expiresAt) throws JOSEException {
         SignedJWT jwt = new SignedJWT(header(key), claims(subject, expiresAt));
         jwt.sign(new RSASSASigner(key));
-        return jwt.serialize();
+        return jwt;
+    }
+
+    private static String encrypt(SignedJWT signed, RSAKey key) throws JOSEException {
+        JWEObject jwe = new JWEObject(encryptionHeader(key), new Payload(signed));
+        jwe.encrypt(new RSAEncrypter(key.toRSAPublicKey()));
+        return jwe.serialize();
+    }
+
+    private static SignedJWT decrypt(String token, RSAKey key) throws JOSEException, ParseException {
+        JWEObject jwe = JWEObject.parse(token);
+        requireSupported(jwe.getHeader());
+        jwe.decrypt(new RSADecrypter(key));
+        return requireSigned(jwe.getPayload().toSignedJWT());
+    }
+
+    private static void requireSupported(JWEHeader header) throws JOSEException {
+        boolean supported = JWEAlgorithm.RSA_OAEP_256.equals(header.getAlgorithm())
+                && EncryptionMethod.A256GCM.equals(header.getEncryptionMethod())
+                && "JWT".equals(header.getContentType());
+        if (!supported) {
+            throw new JOSEException("Algoritmo de cifrado no permitido");
+        }
+    }
+
+    private static SignedJWT requireSigned(SignedJWT signed) throws JOSEException {
+        if (signed == null || !JWSAlgorithm.RS256.equals(signed.getHeader().getAlgorithm())) {
+            throw new JOSEException("El contenido cifrado no es un JWT firmado con RS256");
+        }
+        return signed;
     }
 
     private static JWSHeader header(RSAKey key) {
         return new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build();
     }
 
+    private static JWEHeader encryptionHeader(RSAKey key) {
+        return new JWEHeader.Builder(JWEAlgorithm.RSA_OAEP_256, EncryptionMethod.A256GCM)
+                .contentType("JWT")
+                .keyID(key.getKeyID())
+                .build();
+    }
+
     private static JWTClaimsSet claims(String subject, Instant expiresAt) {
-        return new JWTClaimsSet.Builder().subject(subject).expirationTime(Date.from(expiresAt)).build();
+        Instant issuedAt = expiresAt.minusSeconds(300);
+        return new JWTClaimsSet.Builder()
+                .issuer(ISSUER)
+                .subject(subject)
+                .jwtID(UUID.randomUUID().toString())
+                .issueTime(Date.from(issuedAt))
+                .expirationTime(Date.from(expiresAt))
+                .claim("auth_time", issuedAt.getEpochSecond())
+                .claim("token_use", "access")
+                .claim("client_id", CLIENT_ID)
+                .claim("scope", "openid")
+                .claim("username", subject)
+                .build();
     }
 
     private static MethodParameter userParameter() throws NoSuchMethodException {

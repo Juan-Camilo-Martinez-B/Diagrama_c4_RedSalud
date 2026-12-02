@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5d1b6a0e-2f4c-4f4e-9a51-7e2b9c1d0a77",
     "name": "RedSalud Andina - Modular monolith (CQRS)",
-    "description": "Recorrido del caso: 7 contextos, comandos (204) y consultas (GET) separados, outbox/inbox, sincronización offline idempotente (last-writer-wins, cupo y firma rechazados en el borde), ACL del legado con frescura visible y evidencia de lecturas, denegaciones y valores descartados. Ejecutar en orden con el entorno local. El relevo del outbox corre cada 2 s; las consultas que dependen de eventos esperan relayWaitMs.",
+    "description": "Recorrido del caso: 7 contextos, comandos (204) y consultas (GET) separados, outbox/inbox, sincronización offline idempotente (last-writer-wins, cupo y firma rechazados en el borde), ACL del legado con frescura visible y evidencia de lecturas, denegaciones y valores descartados. Ejecutar en orden con el entorno local. El relevo del outbox corre cada 2 s; las consultas que dependen de eventos esperan relayWaitMs. En local la identidad va en X-User-Id (redsalud.security.cognito=false). La carpeta 08 guarda el JWT anidado de JwtVerificationTest: firmado con RS256 y cifrado con RSA-OAEP-256 y A256GCM. El perfil aws sigue esperando el JWS de Cognito, no este JWE.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -1309,6 +1309,63 @@
             "header": [],
             "url": "{{baseUrl}}/insights/indicators/{{centerId}}/{{period}}",
             "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 JWT anidado (firma + cifrado)",
+      "item": [
+        {
+          "name": "El JWE no muestra el sujeto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function decode(segment) {",
+                  "  const pad = segment + '='.repeat((4 - segment.length % 4) % 4);",
+                  "  return atob(pad.replace(/-/g, '+').replace(/_/g, '/'));",
+                  "}",
+                  "const token = pm.environment.get('jwe');",
+                  "pm.test('El JWE tiene cinco partes', () => pm.expect(token.split('.')).to.have.lengthOf(5));",
+                  "pm.test('med-1 no viaja en claro', () => pm.expect(token).to.not.include('med-1'));",
+                  "const header = JSON.parse(decode(token.split('.')[0]));",
+                  "pm.test('Cabecera RSA-OAEP-256 y A256GCM', () => {",
+                  "  pm.expect(header.alg).to.eql('RSA-OAEP-256');",
+                  "  pm.expect(header.enc).to.eql('A256GCM');",
+                  "  pm.expect(header.cty).to.eql('JWT');",
+                  "  pm.expect(header.kid).to.eql('enc-key');",
+                  "});",
+                  "const sig = JSON.parse(pm.environment.get('publicSig'));",
+                  "const enc = JSON.parse(pm.environment.get('publicEnc'));",
+                  "pm.test('Solo se publican las claves públicas', () => {",
+                  "  pm.expect(sig.use).to.eql('sig');",
+                  "  pm.expect(sig.alg).to.eql('RS256');",
+                  "  pm.expect(sig.kid).to.eql('sig-key');",
+                  "  pm.expect(sig.d).to.eql(undefined);",
+                  "  pm.expect(enc.use).to.eql('enc');",
+                  "  pm.expect(enc.alg).to.eql('RSA-OAEP-256');",
+                  "  pm.expect(enc.kid).to.eql('enc-key');",
+                  "  pm.expect(enc.d).to.eql(undefined);",
+                  "});",
+                  "pm.test('La agenda sigue respondiendo sin usar el JWE', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwe}}",
+                "description": "El perfil local ignora este encabezado. El perfil aws espera un JWS de Cognito."
+              }
+            ],
+            "url": "{{baseUrl}}/scheduling/slots?specialistId={{specialist}}",
+            "description": "Comprueba el token de JwtVerificationTest guardado en el entorno (jwe, publicSig, publicEnc). Cada corrida de esa prueba genera otras claves: hay que pegar de nuevo la salida. La clave pública no descifra el contenido."
           }
         }
       ]
