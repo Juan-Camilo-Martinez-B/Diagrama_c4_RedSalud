@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "5d1b6a0e-2f4c-4f4e-9a51-7e2b9c1d0a77",
-    "name": "RedSalud Andina - Modular monolith (CQRS)",
-    "description": "Recorrido del caso: 7 contextos, comandos (204) y consultas (GET) separados, outbox/inbox, sincronización offline idempotente (last-writer-wins, cupo y firma rechazados en el borde), ACL del legado con frescura visible y evidencia de lecturas, denegaciones y valores descartados. Ejecutar en orden con el entorno local. El relevo del outbox corre cada 2 s; las consultas que dependen de eventos esperan relayWaitMs. En local la identidad va en X-User-Id (redsalud.security.cognito=false). La carpeta 08 guarda el JWT anidado de JwtVerificationTest: firmado con RS256 y cifrado con RSA-OAEP-256 y A256GCM. El perfil aws sigue esperando el JWS de Cognito, no este JWE.",
+    "name": "RedSalud Andina",
+    "description": "Recorrido clínico de los siete servicios. Cada carpeta llama al proceso de su contexto: agenda 8082, interconsulta 8085, episodio 8083, receta 8088, legado 8086 e insights 8087. Identidad escucha en 8081 y no se llama desde esta colección: episodio y legado le piden la autorización. Ejecutar en orden con el entorno local y los siete procesos en marcha. El outbox se releva cada 2 s; las consultas que dependen de un evento esperan relayWaitMs. En local la identidad del usuario va en X-User-Id. La carpeta 08 guarda el JWT anidado de la prueba de verificación: firmado con RS256 y cifrado con RSA-OAEP-256 y A256GCM. El perfil aws espera el JWS de Cognito.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -61,7 +61,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/scheduling/slots?specialistId={{specialist}}",
+            "url": "{{schedulingUrl}}/scheduling/slots?specialistId={{specialist}}",
             "description": "Genera ULIDs nuevos para todo el recorrido. Ejecutar primero."
           }
         }
@@ -91,7 +91,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/referrals",
+            "url": "{{referralUrl}}/referrals",
             "description": "",
             "body": {
               "mode": "raw",
@@ -118,7 +118,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/referrals/alerts?centerId={{centerId}}",
+            "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
         }
@@ -148,7 +148,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/scheduling/slots",
+            "url": "{{schedulingUrl}}/scheduling/slots",
             "description": "",
             "body": {
               "mode": "raw",
@@ -174,7 +174,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/scheduling/slots?specialistId={{specialist}}",
+            "url": "{{schedulingUrl}}/scheduling/slots?specialistId={{specialist}}",
             "description": ""
           }
         },
@@ -199,7 +199,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/scheduling/slots/{{slotId}}/bookings",
+            "url": "{{schedulingUrl}}/scheduling/slots/{{slotId}}/bookings",
             "description": "",
             "body": {
               "mode": "raw",
@@ -228,7 +228,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/scheduling/slots/{{slotId}}/bookings",
+            "url": "{{schedulingUrl}}/scheduling/slots/{{slotId}}/bookings",
             "description": "",
             "body": {
               "mode": "raw",
@@ -254,7 +254,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/scheduling/slots?specialistId={{specialist}}",
+            "url": "{{schedulingUrl}}/scheduling/slots?specialistId={{specialist}}",
             "description": "La consulta solo devuelve cupos con bookingId nulo y inicio futuro."
           }
         },
@@ -280,7 +280,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/scheduling/slots/{{slotId}}/bookings",
+            "url": "{{schedulingUrl}}/scheduling/slots/{{slotId}}/bookings",
             "description": "",
             "body": {
               "mode": "raw",
@@ -317,7 +317,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/referrals/alerts?centerId={{centerId}}",
+            "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
         }
@@ -347,7 +347,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/episodes",
+            "url": "{{episodeUrl}}/episodes",
             "description": "",
             "body": {
               "mode": "raw",
@@ -372,7 +372,7 @@
           "request": {
             "method": "POST",
             "header": [],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}/closure",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/closure",
             "description": ""
           }
         },
@@ -397,7 +397,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}/care/REASON",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/care/REASON",
             "description": "",
             "body": {
               "mode": "raw",
@@ -432,7 +432,7 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}/attachments/{{attachmentId}}/upload-link?sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/attachments/{{attachmentId}}/upload-link?sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "description": ""
           }
         },
@@ -457,7 +457,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}/attachments",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/attachments",
             "description": "",
             "body": {
               "mode": "raw",
@@ -489,7 +489,7 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}?reason=Control%20de%20seguimiento",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}?reason=Control%20de%20seguimiento",
             "description": ""
           }
         },
@@ -514,7 +514,7 @@
                 "value": "{{userWithoutProfile}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}?reason=Curiosidad",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}?reason=Curiosidad",
             "description": "Usuario inexistente: la política niega por defecto y deja AccessDenied en el outbox."
           }
         },
@@ -540,7 +540,7 @@
                 "value": "{{administrator}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}?reason=Curiosidad",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}?reason=Curiosidad",
             "description": "El rol ADMINISTRATOR nunca accede a datos clínicos. La denegación queda auditada."
           }
         },
@@ -566,7 +566,7 @@
                 "value": "{{specialist}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}/attachments/{{attachmentId}}?reason=Revisar%20examen",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/attachments/{{attachmentId}}?reason=Revisar%20examen",
             "description": ""
           }
         },
@@ -586,7 +586,7 @@
           "request": {
             "method": "POST",
             "header": [],
-            "url": "{{baseUrl}}/episodes/{{episodeId}}/closure",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/closure",
             "description": ""
           }
         },
@@ -619,7 +619,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/referrals/alerts?centerId={{centerId}}",
+            "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
         },
@@ -639,7 +639,7 @@
           "request": {
             "method": "POST",
             "header": [],
-            "url": "{{baseUrl}}/referrals/{{referralId}}/closure",
+            "url": "{{referralUrl}}/referrals/{{referralId}}/closure",
             "description": ""
           }
         },
@@ -661,7 +661,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/referrals/alerts?centerId={{centerId}}",
+            "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
         }
@@ -704,7 +704,7 @@
                 "value": "{{syncKey}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/sync",
+            "url": "{{episodeUrl}}/episodes/sync",
             "description": "",
             "body": {
               "mode": "raw",
@@ -739,7 +739,7 @@
                 "value": "{{syncKey}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/sync",
+            "url": "{{episodeUrl}}/episodes/sync",
             "description": "",
             "body": {
               "mode": "raw",
@@ -773,7 +773,7 @@
                 "value": "{{syncKey}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/sync",
+            "url": "{{episodeUrl}}/episodes/sync",
             "description": "",
             "body": {
               "mode": "raw",
@@ -807,7 +807,7 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{baseUrl}}/episodes/{{syncEpisodeId}}?reason=Revisar%20sincronizacion",
+            "url": "{{episodeUrl}}/episodes/{{syncEpisodeId}}?reason=Revisar%20sincronizacion",
             "description": ""
           }
         }
@@ -841,7 +841,7 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{baseUrl}}/prescriptions",
+            "url": "{{prescriptionUrl}}/prescriptions",
             "description": "",
             "body": {
               "mode": "raw",
@@ -875,7 +875,7 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{baseUrl}}/prescriptions/{{prescriptionId}}/signature",
+            "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/signature",
             "description": "",
             "body": {
               "mode": "raw",
@@ -904,7 +904,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/prescriptions/{{prescriptionId}}/medications",
+            "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/medications",
             "description": "",
             "body": {
               "mode": "raw",
@@ -938,7 +938,7 @@
                 "value": "{{specialist}}"
               }
             ],
-            "url": "{{baseUrl}}/prescriptions/{{prescriptionId}}/signature",
+            "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/signature",
             "description": "Solo el prescriptor (X-User-Id de la creación) puede firmar.",
             "body": {
               "mode": "raw",
@@ -971,7 +971,7 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{baseUrl}}/prescriptions/{{prescriptionId}}/signature",
+            "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/signature",
             "description": "",
             "body": {
               "mode": "raw",
@@ -1001,7 +1001,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{baseUrl}}/prescriptions/{{prescriptionId}}/medications",
+            "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/medications",
             "description": "",
             "body": {
               "mode": "raw",
@@ -1040,7 +1040,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/prescriptions/{{prescriptionId}}/status",
+            "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/status",
             "description": ""
           }
         }
@@ -1083,7 +1083,7 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{baseUrl}}/legacy/history/{{patientId}}?centerId={{centerId}}&reason=Antecedentes",
+            "url": "{{legacyUrl}}/legacy/history/{{patientId}}?centerId={{centerId}}&reason=Antecedentes",
             "description": ""
           }
         },
@@ -1112,7 +1112,7 @@
                 "value": "{{specialist}}"
               }
             ],
-            "url": "{{baseUrl}}/legacy/history/{{patientId}}?centerId={{centerId}}&reason=Antecedentes",
+            "url": "{{legacyUrl}}/legacy/history/{{patientId}}?centerId={{centerId}}&reason=Antecedentes",
             "description": ""
           }
         },
@@ -1137,7 +1137,7 @@
                 "value": "{{userWithoutProfile}}"
               }
             ],
-            "url": "{{baseUrl}}/legacy/history/{{patientId}}?centerId={{centerId}}&reason=Curiosidad",
+            "url": "{{legacyUrl}}/legacy/history/{{patientId}}?centerId={{centerId}}&reason=Curiosidad",
             "description": ""
           }
         }
@@ -1190,7 +1190,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/insights/access-log?resource=episode/{{episodeId}}",
+            "url": "{{insightsUrl}}/insights/access-log?resource=episode/{{episodeId}}",
             "description": ""
           }
         },
@@ -1218,7 +1218,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/insights/access-log?resource=history/{{patientId}}",
+            "url": "{{insightsUrl}}/insights/access-log?resource=history/{{patientId}}",
             "description": ""
           }
         },
@@ -1249,7 +1249,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/insights/access-log?resource=episode/{{syncEpisodeId}}",
+            "url": "{{insightsUrl}}/insights/access-log?resource=episode/{{syncEpisodeId}}",
             "description": "ClinicalValueDiscarded viaja por el outbox del episodio. El usuario del registro es system:sync."
           }
         },
@@ -1274,7 +1274,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/insights/access-log?resource=episode/{{episodeId}}/attachment/{{attachmentId}}",
+            "url": "{{insightsUrl}}/insights/access-log?resource=episode/{{episodeId}}/attachment/{{attachmentId}}",
             "description": "La lectura de un adjunto se audita como episode/{id}/attachment/{id}, no como el episodio."
           }
         },
@@ -1307,7 +1307,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/insights/indicators/{{centerId}}/{{period}}",
+            "url": "{{insightsUrl}}/insights/indicators/{{centerId}}/{{period}}",
             "description": ""
           }
         }
@@ -1364,7 +1364,7 @@
                 "description": "El perfil local ignora este encabezado. El perfil aws espera un JWS de Cognito."
               }
             ],
-            "url": "{{baseUrl}}/scheduling/slots?specialistId={{specialist}}",
+            "url": "{{schedulingUrl}}/scheduling/slots?specialistId={{specialist}}",
             "description": "Comprueba el token de JwtVerificationTest guardado en el entorno (jwe, publicSig, publicEnc). Cada corrida de esa prueba genera otras claves: hay que pegar de nuevo la salida. La clave pública no descifra el contenido."
           }
         }

@@ -1,0 +1,115 @@
+# RedSalud Andina
+
+Teleconsulta rural para 14 centros y 9 especialistas. El sistema son siete servicios. Cada uno arranca solo, escucha su puerto, guarda su esquema y se empaqueta en su propio JAR. Un servicio no ve el dominio, la aplicación ni la infraestructura de otro: eso lo impide el compilador, porque ese código no está en su classpath, y lo vuelve a comprobar ArchUnit.
+
+## Servicios
+
+| Servicio | Puerto local | Qué hace |
+| --- | --- | --- |
+| identity | 8081 | Perfiles, roles y la decisión de acceso. `POST /api/access-checks` responde 204 o 403. |
+| scheduling | 8082 | Cupos del especialista y su reserva. |
+| episode | 8083 | Atención clínica, adjuntos y sincronización offline. |
+| prescription | 8088 | Receta y el aviso a la farmacia. |
+| referral | 8085 | Interconsulta entre el centro rural y el especialista. |
+| legacy | 8086 | Historial del sistema anterior, leído a través de su capa anticorrupción. |
+| insights | 8087 | Quién vio un recurso, quién fue rechazado y los indicadores de uso. |
+
+El módulo `shared` es el núcleo de plataforma: reloj, unidad de trabajo, outbox, inbox, serialización de eventos y seguridad. No atiende un caso de uso. `identity-api` es el único contrato Java entre servicios: el cliente con el que episodio y legado piden autorización. `architecture` no se despliega; corre las reglas de ArchUnit sobre los JAR de los demás.
+
+## Dentro de cada servicio
+
+```
+com.redsaludandina.<servicio>.api                          controladores HTTP
+com.redsaludandina.<servicio>.internal.application         comandos y consultas
+com.redsaludandina.<servicio>.internal.domain              modelo y reglas
+com.redsaludandina.<servicio>.internal.infrastructure      persistencia, mensajería, ACL
+```
+
+La API puede llamar a la aplicación. No puede depender del dominio ni de la infraestructura. El dominio no usa Spring ni JPA. La aplicación no usa Spring, JPA ni infraestructura. Otro servicio solo puede depender de `com.redsaludandina.identity.api.client`.
+
+El JAR ejecutable lleva el clasificador `boot`. El JAR sin clasificador es el que compilan los demás módulos y el que lee ArchUnit.
+
+```
+java -jar identity/target/identity-0.0.1-SNAPSHOT-boot.jar --spring.profiles.active=local
+```
+
+## Cómo se hablan
+
+Cada escritura deja el evento en el outbox del servicio, dentro de la misma transacción. Un relevo lo publica cada 2 segundos.
+
+En local el bus entrega el evento a los consumidores del mismo proceso y después hace `POST /api/events` a los servicios suscritos. El receptor lo entrega a sus consumidores y no lo reenvía. Si el suscriptor no responde, el mensaje sigue en el outbox y el relevo lo reintenta. El inbox del suscriptor descarta el duplicado.
+
+| Evento | Quién lo publica | Quién lo recibe |
+| --- | --- | --- |
+| SlotBooked | scheduling | referral, insights |
+| PatientAttended | episode | referral, insights |
+| ClinicalRead | episode, legacy | insights |
+| ClinicalValueDiscarded | episode | insights |
+| AccessDenied | identity | insights |
+| ReferralRequested, ReferralClosed | referral | insights |
+| PrescriptionSigned | prescription | la farmacia del mismo proceso |
+
+La autorización no es un evento. Episodio y legado llaman `POST /api/access-checks` en identidad. Identidad evalúa la política en su propia transacción: si niega, el `AccessDenied` ya quedó registrado cuando responde 403.
+
+Con el perfil `aws` el mismo outbox publica en SQS FIFO (grupo `contexto:agregado`). La farmacia pasa a otra cola SQS. La auditoría de insights pasa a S3 Object Lock. Los JWT los emite Cognito. El dominio no cambia.
+
+## Recorrido de una teleconsulta
+
+1. El especialista publica cupos y el médico rural reserva uno. La interconsulta se entera de la reserva cuando llega `SlotBooked`.
+2. El médico abre el episodio. El servicio pide autorización a identidad con el paciente y el centro, y deja `ClinicalRead` para la auditoría.
+3. La atención puede cerrarse en línea o llegar después, en un lote offline con `Idempotency-Key`. El mismo lote devuelve la misma respuesta. Otro cuerpo con la misma clave responde 422. Lo clínico se fusiona por last-writer-wins y el valor descartado viaja en `ClinicalValueDiscarded`. Un cupo o una firma que exigen el servidor vuelven `REQUIRES_SERVER`.
+4. La receta se redacta y se firma. La farmacia de ese mismo servicio la recibe.
+5. La interconsulta se cierra cuando el paciente fue atendido.
+6. El historial previo se lee en legado. La respuesta trae `X-Data-Freshness`: copia vigente, copia vencida que se refresca, o el legado directo. Si el legado no responde y hay copia vieja, se conserva esa copia.
+7. Insights responde quién vio el recurso, quién fue rechazado y el detalle del conflicto. El administrador no tiene acceso clínico; su intento queda como `ACCESS_DENIED`.
+
+## Arranque local
+
+Hace falta JDK 21. En PowerShell, desde esta carpeta:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"
+$env:Path = "$env:JAVA_HOME\bin;" + $env:Path
+.\scripts\run-local.ps1
+```
+
+El script compila los JAR y abre una ventana por servicio, con el perfil `local`. Ese perfil usa H2 en memoria, usuarios de ejemplo (`med-1`, `esp-1`, `pac-1`, `admin-1`) y credenciales de AWS ficticias para firmar URLs de adjuntos sin salir a la red.
+
+Para un solo servicio:
+
+```powershell
+mvn -pl identity spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+La salud de cada uno está en `http://localhost:<puerto>/actuator/health`.
+
+Identidad tiene que estar arriba antes de que episodio o legado autoricen. Si un suscriptor arranca tarde, el outbox reintenta solo.
+
+## Pruebas
+
+```powershell
+mvn test
+```
+
+Cada módulo trae sus pruebas de dominio. `architecture` revisa, sobre los JAR ya compilados, que la API no vea el interior, que un servicio no dependa de otro, que el dominio sea puro, que las consultas no escriban y que la capa anticorrupción no salga de legado.
+
+Checkstyle corta el build si un método supera complejidad ciclomática 5.
+
+Postman está en `postman/`. Se importan por separado la colección `RedSalud-Andina.postman_collection.json` y el entorno `RedSalud-Andina-local.postman_environment.json`. El entorno seleccionado aporta la URL de cada servicio. La colección se ejecuta en orden, con los siete procesos en marcha. Las peticiones que dependen de un evento esperan `relayWaitMs` (5 s).
+
+## Datos
+
+Cada servicio es dueño de su esquema (`identity`, `scheduling`, `episode`, `prescription`, `referral`, `legacy`, `insights`). Flyway guarda su historial dentro de ese esquema, así varios servicios pueden compartir una base Aurora sin pisarse. En local cada proceso usa su propia base H2.
+
+El perfil `aws` no trae valores por defecto: la URL de Aurora, las colas, el bucket de auditoría, la retención y el user pool de Cognito entran por variables de entorno.
+
+## Decisiones
+
+- [ADR-001](docs/adr/ADR-001-limites-de-modulo.md) — un servicio por contexto, con API e interior.
+- [ADR-002](docs/adr/ADR-002-acl-legado.md) — el legado se lee por un puerto; solo su adaptador conoce el sistema anterior.
+- [ADR-003](docs/adr/ADR-003-idempotencia-y-conflictos.md) — la clave de idempotencia sobrevive al reinicio y el conflicto clínico conserva los dos valores.
+- [ADR-004](docs/adr/ADR-004-auditoria.md) — toda lectura y toda denegación se pueden consultar.
+
+La consulta SQL del reporte está en `docs/audit/quien-vio.sql`. Corre contra la base del servicio insights. Un ejemplo de la respuesta HTTP está en `docs/audit/salida-ejemplo.txt`.
+
+La señalización de video no vive aquí: su latencia (≤ 300 ms) es otro atributo de calidad.
