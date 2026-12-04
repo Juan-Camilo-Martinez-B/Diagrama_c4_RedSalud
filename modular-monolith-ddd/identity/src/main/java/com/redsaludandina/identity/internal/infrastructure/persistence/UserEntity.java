@@ -14,7 +14,12 @@ import jakarta.persistence.Table;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Fila JPA del perfil de acceso. El dominio no la conoce: se traduce con {@link #toDomain()}. */
+/**
+ * Fila JPA del perfil de acceso. El dominio no la conoce: se traduce con {@link #toDomain()}.
+ *
+ * Tablas: identity.user_account y identity.related_patient (V1__schema.sql). Patrón: Data Mapper (entidad
+ * de persistencia separada del modelo de dominio).
+ */
 @Entity
 @Table(schema = "identity", name = "user_account")
 public class UserEntity {

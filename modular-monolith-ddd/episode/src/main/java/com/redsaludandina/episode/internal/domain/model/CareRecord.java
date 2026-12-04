@@ -33,6 +33,9 @@ public final class CareRecord {
         return values.containsKey(field);
     }
 
+    /**
+     * Inmutabilidad: devuelve una copia con el campo reemplazado (Value Object).
+     */
     public CareRecord with(CareField field, ClinicalValue value) {
         EnumMap<CareField, ClinicalValue> updated = new EnumMap<>(CareField.class);
         updated.putAll(values);

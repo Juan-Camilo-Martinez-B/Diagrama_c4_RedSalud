@@ -6,6 +6,10 @@ import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.Require;
 import java.time.YearMonth;
 
+/**
+ * Consulta pura: valida el período (yyyy-MM) y lee el indicador desde UsageIndicatorReadModel
+ * (JpaUsageIndicatorReadModel). 404 si el centro no tiene datos en ese mes.
+ */
 public final class GetUsageIndicatorHandler implements QueryHandler<GetUsageIndicatorQuery, UsageIndicatorView> {
 
     private final UsageIndicatorReadModel readModel;

@@ -14,7 +14,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lado de escritura de Receta: el prescriptor y el firmante son el usuario autenticado. */
+/**
+ * Lado de escritura de Receta: el prescriptor y el firmante son el usuario autenticado.
+ *
+ * CQRS lado comando. El prescriptor/firmante sale de @AuthenticatedUser (sub del JWT de Cognito en aws), no
+ * del cuerpo: un usuario no puede firmar en nombre de otro.
+ */
 @RestController
 @RequestMapping("/prescriptions")
 public class PrescriptionCommandController {
@@ -54,6 +59,10 @@ public class PrescriptionCommandController {
                 request.instructions()));
     }
 
+    /**
+     * POST /prescriptions/{id}/signature → SignPrescriptionHandler → Prescription.sign →
+     * PrescriptionSigned.
+     */
     @PostMapping("/{prescriptionId}/signature")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void sign(@PathVariable String prescriptionId, @RequestBody SignatureRequest request,

@@ -10,6 +10,9 @@ package com.redsaludandina.identity.internal.domain.model;
  *   <li>Especialista: recursos de su especialidad (si el recurso exige una) y de pacientes relacionados.</li>
  *   <li>Administrativo: nunca accede a datos clínicos. La denegación queda auditada.</li>
  * </ul>
+ *
+ * Patrón: Strategy implementado con enum (cada constante sobreescribe {@code evaluate}). Evita un switch
+ * por rol y mantiene la complejidad ciclomática bajo el límite de Checkstyle (5). Probado en RoleTest.
  */
 public enum Role {
 
@@ -67,10 +70,19 @@ public enum Role {
         }
     };
 
+    /**
+     * Invariante del perfil: qué atributos son obligatorios para el rol (lo usa el constructor de User).
+     */
     abstract boolean acceptsAttributes(AccessAttributes attributes);
 
+    /**
+     * Regla de acceso del rol sobre un recurso clínico. Siempre devuelve una razón.
+     */
     abstract AccessDecision evaluate(User user, ClinicalResource resource);
 
+    /**
+     * Regla común a médico rural y especialista: debe existir relación de atención con el paciente.
+     */
     private static AccessDecision requireRelation(User user, ClinicalResource resource) {
         return user.attributes().isRelatedTo(resource.patientId())
                 ? AccessDecision.allow("Tiene relación de atención con el paciente")

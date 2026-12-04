@@ -7,7 +7,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 
-/** Ejecuta periódicamente el relevo de los outbox de todos los contextos. */
+/**
+ * Ejecuta periódicamente el relevo de los outbox de todos los contextos.
+ *
+ * Recibe por Spring la lista de todos los OutboxRelay del proceso. {@code redsalud.outbox.auto-relay}
+ * permite apagarlo (p. ej. para pruebas que llaman a {@link #relayAll()} a mano).
+ */
 public class ScheduledOutboxRelay {
 
     private static final Logger LOG = LoggerFactory.getLogger(ScheduledOutboxRelay.class);

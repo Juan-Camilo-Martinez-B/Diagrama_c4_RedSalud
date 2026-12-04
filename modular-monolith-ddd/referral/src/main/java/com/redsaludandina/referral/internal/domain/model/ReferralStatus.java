@@ -23,6 +23,9 @@ public enum ReferralStatus {
         return Optional.ofNullable(pendingAlert);
     }
 
+    /**
+     * Solo se avanza al estado siguiente en el orden declarado del enum.
+     */
     public boolean canAdvanceTo(ReferralStatus target) {
         return target.ordinal() == ordinal() + 1;
     }

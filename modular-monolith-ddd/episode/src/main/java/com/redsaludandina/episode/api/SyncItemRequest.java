@@ -17,6 +17,7 @@ record SyncItemRequest(String changeId, String aggregateId, long sequence, Strin
                        String attachmentId, String attachmentType, String storageKey, String sha256,
                        String bookingId, String prescriptionId) {
 
+    // Patrón: tabla de despacho (Map tipo → fábrica). Mantiene la complejidad ciclomática baja.
     private static final Map<String, Function<SyncItemRequest, OfflineChange>> CHANGES = Map.of(
             "OPEN_EPISODE", item -> new OfflineChange.OpenEpisode(item.episodeId, item.patientId, item.slotId),
             "RECORD_CARE", item -> new OfflineChange.RecordCare(item.episodeId, item.field, item.text, item.stampedAt),
@@ -26,6 +27,9 @@ record SyncItemRequest(String changeId, String aggregateId, long sequence, Strin
             "BOOK_SLOT", item -> new OfflineChange.BookSlot(item.slotId, item.bookingId, item.patientId),
             "SIGN_PRESCRIPTION", item -> new OfflineChange.SignPrescription(item.prescriptionId));
 
+    /**
+     * Traduce el DTO HTTP al objeto de aplicación OfflineItem. Tipo desconocido → 400.
+     */
     OfflineItem toItem() {
         String key = Optional.ofNullable(type).orElse("").toUpperCase(Locale.ROOT);
         Function<SyncItemRequest, OfflineChange> translator = Optional.ofNullable(CHANGES.get(key))

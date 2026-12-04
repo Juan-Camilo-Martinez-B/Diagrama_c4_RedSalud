@@ -12,6 +12,13 @@ import java.util.function.Supplier;
 /**
  * Pasa los eventos de un agregado al outbox de su contexto. Se llama DENTRO de la unidad de trabajo,
  * después de guardar el agregado: así el estado y sus eventos se confirman juntos.
+ *
+ * Interacción típica (ver EpisodeUpdater, PrescriptionUpdater, BookSlotHandler):
+ *
+ * - unitOfWork.run(() -> { repo.save(agregado); outboxRecorder.record(agregado); })
+ *
+ * {@code context} es el nombre del servicio ("episode", "identity"...), se fija en la *Configuration. El
+ * {@code idGenerator} inyectable permite ids deterministas en pruebas.
  */
 public final class OutboxRecorder {
 
@@ -36,6 +43,11 @@ public final class OutboxRecorder {
         record(String.valueOf(aggregate.id()), aggregate.pullEvents());
     }
 
+    /**
+     * Variante para eventos que no salen de un AggregateRoot (p. ej. AccessDenied en
+     * AuthorizeAccessHandler, ClinicalRead en RecordHistoryReadHandler de legacy). Cada evento recibe un
+     * UUID nuevo que será su identidad en todo el sistema (clave del inbox y deduplicación de SQS).
+     */
     public void record(String aggregateId, List<DomainEvent> events) {
         if (events.isEmpty()) {
             return;

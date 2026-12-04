@@ -20,7 +20,12 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Cableado del contexto Agenda. */
+/**
+ * Cableado del contexto Agenda.
+ *
+ * Composition Root de scheduling: adaptadores JPA de escritura/lectura, OutboxRecorder con contexto
+ * "scheduling" y el OutboxRelay que publica SlotBooked.
+ */
 @Configuration
 public class SchedulingConfiguration {
 

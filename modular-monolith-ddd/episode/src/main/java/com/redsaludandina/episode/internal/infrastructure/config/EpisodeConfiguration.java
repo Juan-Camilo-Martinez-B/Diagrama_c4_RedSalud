@@ -43,7 +43,14 @@ import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Cableado del contexto Episodio clínico, incluida su sincronización offline. */
+/**
+ * Cableado del contexto Episodio clínico, incluida su sincronización offline.
+ *
+ * Composition Root de episode. Conecta: S3AttachmentStorage (S3Presigner de AwsConfiguration),
+ * JpaEpisodeRepository / JpaEpisodeReadModel (CQRS: adaptadores distintos para escribir y leer),
+ * HttpAccessChecker (identity-api), JpaSyncReceiptRepository / ReadModel y el OutboxRelay de episode.
+ * OfflineChangeTarget reúne los mismos handlers que usa la API en línea (sin reglas duplicadas).
+ */
 @Configuration
 public class EpisodeConfiguration {
 
@@ -88,6 +95,9 @@ public class EpisodeConfiguration {
         return new CloseTeleconsultationHandler(updater, clock);
     }
 
+    /**
+     * Cliente del OHS de identity; URL en redsalud.identity.base-url (http://localhost:8081 en local).
+     */
     @Bean
     AccessChecker accessChecker(@Value("${redsalud.identity.base-url}") String identityBaseUrl) {
         return new HttpAccessChecker(identityBaseUrl);

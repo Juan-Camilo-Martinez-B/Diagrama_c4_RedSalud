@@ -11,6 +11,9 @@ import java.util.UUID;
 /**
  * Fila de la tabla outbox. Cada contexto la mapea a SU esquema con una subclase vacía
  * ({@code @Entity @Table(schema = "...", name = "outbox")}).
+ *
+ * Columnas: {@code sequence} (orden global de registro), {@code event_id} único (identidad del evento),
+ * {@code published_at} nulo = pendiente. Esquema en cada V1__schema.sql.
  */
 @MappedSuperclass
 public abstract class OutboxRecordEntity {

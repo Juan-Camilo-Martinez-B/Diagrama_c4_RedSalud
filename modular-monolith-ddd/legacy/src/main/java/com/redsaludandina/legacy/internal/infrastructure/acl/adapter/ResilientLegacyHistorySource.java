@@ -24,6 +24,10 @@ public final class ResilientLegacyHistorySource implements LegacyHistorySource {
         this.breaker = breaker;
     }
 
+    /**
+     * Configuración: ventana de 10 llamadas, mínimo 5, abre con ≥ 50 % de fallas y espera 30 s antes de
+     * probar de nuevo (semiabierto). Evita martillar un legado caído.
+     */
     public static LegacyHistorySource around(LegacyHistorySource delegate) {
         CircuitBreaker breaker = CircuitBreaker.of("legacy-history", CircuitBreakerConfig.custom()
                 .slidingWindowSize(10)
@@ -34,6 +38,9 @@ public final class ResilientLegacyHistorySource implements LegacyHistorySource {
         return new ResilientLegacyHistorySource(delegate, breaker);
     }
 
+    /**
+     * Con el circuito abierto no se llama al legado: se responde de inmediato como "no disponible".
+     */
     @Override
     public Optional<ClinicalHistory> fetch(String patientId, FreshnessMark freshness) {
         try {

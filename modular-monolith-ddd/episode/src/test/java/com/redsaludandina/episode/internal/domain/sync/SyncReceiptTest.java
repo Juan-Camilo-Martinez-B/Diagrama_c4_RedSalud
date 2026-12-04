@@ -7,6 +7,9 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas de las reglas del recibo de idempotencia (repetición, pendientes, clave reutilizada, largo).
+ */
 class SyncReceiptTest {
 
     private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");

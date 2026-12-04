@@ -8,7 +8,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 
-/** Publica un evento del outbox en los servicios suscritos. Un fallo deja el mensaje para el próximo relevo. */
+/**
+ * Publica un evento del outbox en los servicios suscritos. Un fallo deja el mensaje para el próximo relevo.
+ *
+ * Destinos: EventRoutes. Receptor: EventInboxController del otro servicio. Timeouts cortos (2 s de
+ * conexión, 3 s de respuesta) para que un suscriptor caído no frene el relevo.
+ */
 public final class RemoteEventPublisher {
 
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
@@ -20,6 +25,9 @@ public final class RemoteEventPublisher {
         this.routes = routes;
     }
 
+    /**
+     * Hace POST /api/events a cada URL configurada para el tipo del evento. Sin rutas, no hace nada.
+     */
     public void publish(OutboxMessage message) {
         String targets = routes.getRemote().getOrDefault(message.type(), "");
         if (targets.isBlank()) {
@@ -45,6 +53,9 @@ public final class RemoteEventPublisher {
                 .build();
     }
 
+    /**
+     * Construye a mano el JSON de EventNotice; el payload (JSON del evento) viaja como string escapado.
+     */
     private String body(OutboxMessage message) {
         return "{\"eventId\":\"" + message.eventId() + "\",\"type\":" + quoted(message.type())
                 + ",\"payload\":" + quoted(serializer.toJson(message.event())) + "}";

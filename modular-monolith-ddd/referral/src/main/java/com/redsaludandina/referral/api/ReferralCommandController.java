@@ -12,7 +12,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lado de escritura de Interconsulta. Agendar y atender ocurren por eventos, no por la API. */
+/**
+ * Lado de escritura de Interconsulta. Agendar y atender ocurren por eventos, no por la API.
+ *
+ * Coreografía (no orquestación): los pasos intermedios los disparan ScheduleReferralOnSlotBooked y
+ * RecordAttentionOnPatientAttended al recibir eventos.
+ */
 @RestController
 @RequestMapping("/referrals")
 public class ReferralCommandController {

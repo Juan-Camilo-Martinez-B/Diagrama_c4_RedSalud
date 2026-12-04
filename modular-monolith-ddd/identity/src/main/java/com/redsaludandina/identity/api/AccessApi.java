@@ -9,7 +9,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** API de Identidad. Responde 204 si la política autoriza y 403 si la niega, con el intento ya registrado. */
+/**
+ * API de Identidad. Responde 204 si la política autoriza y 403 si la niega, con el intento ya registrado.
+ *
+ * Capa API (adaptador de entrada). Solo traduce HTTP → comando: la decisión vive en la aplicación
+ * (AuthorizeAccessHandler), no en el controlador (ADR-004). Flujo:
+ *
+ * AccessRequest (identity-api) → AuthorizeAccessCommand → AuthorizeAccessHandler → AccessPolicy →
+ * User/Role. Si niega: AccessDenied al outbox + ForbiddenAccessException → ErrorHandler → 403.
+ */
 @RestController
 public class AccessApi {
 

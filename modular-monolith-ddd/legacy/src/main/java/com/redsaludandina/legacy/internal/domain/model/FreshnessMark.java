@@ -27,6 +27,9 @@ public record FreshnessMark(Instant obtainedAt, Instant expiresAt, HistorySource
         return new FreshnessMark(obtainedAt, Require.notNull(obtainedAt, "obtainedAt").plus(ttl), source);
     }
 
+    /**
+     * Vigente si aún no llegó a expiresAt. Lo usan RefreshClinicalHistoryHandler y la vista.
+     */
     public boolean isFresh(Instant now) {
         return Require.notNull(now, "now").isBefore(expiresAt);
     }

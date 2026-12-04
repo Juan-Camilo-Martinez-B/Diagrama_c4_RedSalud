@@ -5,6 +5,10 @@ import com.redsaludandina.shared.application.ResourceNotFoundException;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.Require;
 
+/**
+ * Consulta pura del estado de la receta (borrador/firmada, cantidad de medicamentos, envío a farmacia)
+ * desde PrescriptionReadModel, sin cargar el agregado.
+ */
 public final class GetPrescriptionStatusHandler implements QueryHandler<GetPrescriptionStatusQuery, PrescriptionView> {
 
     private final PrescriptionReadModel readModel;

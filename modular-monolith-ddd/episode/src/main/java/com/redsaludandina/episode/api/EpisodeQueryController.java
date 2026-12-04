@@ -21,6 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Lecturas del episodio. Cada lectura clínica despacha PRIMERO el comando que autoriza y audita, y
  * DESPUÉS la consulta, que no tiene efectos: así CQRS se cumple y ninguna lectura queda sin auditar.
+ *
+ * Patrón clave: "comando de auditoría + consulta pura". RecordEpisodeReadHandler autoriza contra identity
+ * (HttpAccessChecker) y registra ClinicalRead en el outbox; después el QueryHandler lee del modelo de
+ * lectura sin efectos. Si la autorización falla, la consulta nunca se ejecuta.
  */
 @RestController
 @RequestMapping("/episodes/{episodeId}")
@@ -44,12 +48,19 @@ public class EpisodeQueryController {
         this.getDownloadLink = getDownloadLink;
     }
 
+    /**
+     * GET /episodes/{id}?reason=... — el motivo es obligatorio (sin motivo no hay lectura auditable).
+     */
     @GetMapping
     EpisodeView episode(@PathVariable String episodeId, @RequestParam String reason, @AuthenticatedUser String userId) {
         recordRead.handle(new RecordEpisodeReadCommand(ClinicalId.of(episodeId), null, userId, reason));
         return getEpisode.handle(new GetEpisodeQuery(episodeId));
     }
 
+    /**
+     * GET .../upload-link?sha256=... — autoriza y devuelve una URL prefirmada de S3 (subida directa
+     * dispositivo → S3, cifrada con KMS y atada a la huella SHA-256 declarada).
+     */
     @GetMapping("/attachments/{attachmentId}/upload-link")
     UploadLink uploadLink(@PathVariable String episodeId, @PathVariable String attachmentId,
                           @RequestParam String sha256, @AuthenticatedUser String userId) {
@@ -58,6 +69,9 @@ public class EpisodeQueryController {
                 ClinicalId.of(attachmentId), sha256));
     }
 
+    /**
+     * GET .../attachments/{id}?reason=... — audita la lectura del adjunto y devuelve URL de descarga.
+     */
     @GetMapping("/attachments/{attachmentId}")
     DownloadLink downloadLink(@PathVariable String episodeId, @PathVariable String attachmentId,
                               @RequestParam String reason, @AuthenticatedUser String userId) {

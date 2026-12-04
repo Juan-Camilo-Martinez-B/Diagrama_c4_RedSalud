@@ -11,6 +11,9 @@ import org.slf4j.LoggerFactory;
  * Bus de eventos dentro del proceso (perfil local y pruebas). Entrega cada evento a los consumidores
  * de su tipo; si alguno falla, el mensaje queda pendiente en el outbox y se reintenta, y los que ya
  * lo procesaron lo descartan por su inbox.
+ *
+ * Lo usan DeliveringEventBus (parte local), EventInboxController (eventos que llegan por HTTP) y
+ * SqsFifoReceiver (eventos que llegan por SQS).
  */
 public final class InProcessEventBus implements EventBusPort {
 
@@ -22,6 +25,10 @@ public final class InProcessEventBus implements EventBusPort {
         this.consumers = List.copyOf(consumers);
     }
 
+    /**
+     * Entrega a TODOS los consumidores aceptantes aunque uno falle, y al final lanza si hubo fallas para
+     * que el mensaje se reintente.
+     */
     @Override
     public void publish(OutboxMessage message) {
         List<String> failed = consumers.stream()

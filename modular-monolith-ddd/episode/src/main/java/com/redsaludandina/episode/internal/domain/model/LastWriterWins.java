@@ -6,6 +6,9 @@ package com.redsaludandina.episode.internal.domain.model;
  */
 public record LastWriterWins(ClinicalValue kept, ClinicalValue discarded) {
 
+    /**
+     * Compara sellos con CenterStamp.isAfter (instante y desempate por centro). Determinista.
+     */
     public static LastWriterWins between(ClinicalValue current, ClinicalValue incoming) {
         return incoming.stamp().isAfter(current.stamp())
                 ? new LastWriterWins(incoming, current)

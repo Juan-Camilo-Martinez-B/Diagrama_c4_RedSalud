@@ -15,6 +15,10 @@ import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas de la traducción de la ACL: limpieza de espacios, fechas yyyyMMdd, tipos de documento, glosa
+ * vacía y fecha inválida reportada.
+ */
 class CanonicalTranslatorTest {
 
     private static final FreshnessMark FRESH =

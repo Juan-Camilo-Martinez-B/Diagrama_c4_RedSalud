@@ -6,7 +6,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Fila {@code episode.sync_receipt}: la Idempotency-Key con la huella del lote y la respuesta R en JSON. */
+/**
+ * Fila {@code episode.sync_receipt}: la Idempotency-Key con la huella del lote y la respuesta R en JSON.
+ *
+ * Columnas clave (ADR-003): idempotency_key (PK), batch_hash (SHA-256 hex de BatchFingerprint, 64
+ * caracteres), result (R en JSON), definitive y replayed.
+ */
 @Entity
 @Table(schema = "episode", name = "sync_receipt")
 public class SyncReceiptEntity {

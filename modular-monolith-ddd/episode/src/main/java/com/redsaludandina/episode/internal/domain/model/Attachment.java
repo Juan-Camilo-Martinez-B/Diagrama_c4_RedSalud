@@ -23,6 +23,9 @@ public record Attachment(ClinicalId id, AttachmentType type, String storageKey, 
         }
     }
 
+    /**
+     * Mismo tipo y misma huella = mismo contenido (reenvío idempotente del adjunto).
+     */
     public boolean sameContentAs(Attachment other) {
         return type == other.type && sha256.equals(other.sha256);
     }

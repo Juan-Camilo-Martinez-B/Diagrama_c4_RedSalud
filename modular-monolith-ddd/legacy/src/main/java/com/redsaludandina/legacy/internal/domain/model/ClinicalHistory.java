@@ -8,6 +8,8 @@ import java.util.List;
 /**
  * Historia clínica del paciente en el modelo CANÓNICO (nunca en el del legado), con su marca de
  * frescura. Episodios y documentos quedan del más reciente al más antiguo.
+ *
+ * Lo produce CanonicalTranslator y lo guarda JpaHistoryReadModelWriter como JSON en el modelo de lectura.
  */
 public final class ClinicalHistory {
 

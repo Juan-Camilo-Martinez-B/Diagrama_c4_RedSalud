@@ -2,7 +2,12 @@ package com.redsaludandina;
 
 import com.redsaludandina.shared.domain.ClinicalId;
 
-/** ULID válidos y deterministas para las pruebas. */
+/**
+ * ULID válidos y deterministas para las pruebas.
+ *
+ * Vive en el test-jar de shared para que todos los módulos lo reutilicen (dependencia {@code
+ * shared:test-jar} en sus pom).
+ */
 public final class TestIds {
 
     private TestIds() {

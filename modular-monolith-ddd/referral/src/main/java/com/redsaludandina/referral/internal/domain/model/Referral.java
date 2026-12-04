@@ -17,6 +17,9 @@ import java.util.Optional;
  * Interconsulta de un médico rural a una especialidad (raíz de agregado). Avanza con los hechos de
  * otros contextos: un cupo reservado la agenda y una atención terminada la marca atendida. Repetir
  * el mismo hecho no la hace avanzar dos veces.
+ *
+ * Patrón: máquina de estados (ReferralStatus) con alertas por estado (Alert). Emite ReferralRequested y
+ * ReferralClosed. Persistido por JpaReferralRepository/ReferralEntity. Probado en ReferralTest.
  */
 public final class Referral extends AggregateRoot<ClinicalId> {
 
@@ -54,6 +57,9 @@ public final class Referral extends AggregateRoot<ClinicalId> {
                                String specialty, String reason, Instant requestedAt) {
     }
 
+    /**
+     * Fábrica: crea en REQUESTED, abre la alerta PENDING_SCHEDULING y registra ReferralRequested.
+     */
     public static Referral request(ReferralData data) {
         Referral referral = new Referral(data, ReferralStatus.REQUESTED, null, null, List.of());
         referral.openPendingAlert(data.requestedAt());
@@ -66,6 +72,9 @@ public final class Referral extends AggregateRoot<ClinicalId> {
         return new Referral(data, status, slotId, attentionEpisodeId, alerts);
     }
 
+    /**
+     * REQUESTED → SCHEDULED al reservarse un cupo (idempotente para el mismo cupo).
+     */
     public void schedule(ClinicalId bookedSlotId, Instant now) {
         Require.notNull(bookedSlotId, "slotId");
         if (status == ReferralStatus.SCHEDULED && bookedSlotId.equals(slotId)) {
@@ -75,6 +84,9 @@ public final class Referral extends AggregateRoot<ClinicalId> {
         slotId = bookedSlotId;
     }
 
+    /**
+     * SCHEDULED → ATTENDED al cerrarse la teleconsulta (idempotente para el mismo episodio).
+     */
     public void recordAttention(ClinicalId attendedEpisodeId, Instant now) {
         Require.notNull(attendedEpisodeId, "episodeId");
         if (status == ReferralStatus.ATTENDED && attendedEpisodeId.equals(attentionEpisodeId)) {
@@ -84,6 +96,9 @@ public final class Referral extends AggregateRoot<ClinicalId> {
         attentionEpisodeId = attendedEpisodeId;
     }
 
+    /**
+     * ATTENDED → CLOSED y evento ReferralClosed (cerrar dos veces no emite otro evento).
+     */
     public void close(Instant now) {
         if (status == ReferralStatus.CLOSED) {
             return;
@@ -92,6 +107,10 @@ public final class Referral extends AggregateRoot<ClinicalId> {
         record(new ReferralClosed(id, centerId, now));
     }
 
+    /**
+     * Valida la transición (sin saltos ni retrocesos), resuelve las alertas pendientes y abre la del nuevo
+     * estado.
+     */
     private void advanceTo(ReferralStatus target, Instant now) {
         Require.notNull(now, "now");
         if (!status.canAdvanceTo(target)) {

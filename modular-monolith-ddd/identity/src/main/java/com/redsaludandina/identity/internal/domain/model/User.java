@@ -7,6 +7,9 @@ import java.util.Objects;
 /**
  * Perfil de acceso de un usuario autenticado en Cognito: su rol y sus atributos. Un médico rural sin
  * centro o un especialista sin especialidad no son perfiles válidos.
+ *
+ * Entidad de dominio (identidad por id). Se reconstruye desde UserEntity.toDomain(); el dominio no conoce
+ * JPA. Delegación: {@link #evaluate} pasa la decisión a su Role.
  */
 public final class User {
 

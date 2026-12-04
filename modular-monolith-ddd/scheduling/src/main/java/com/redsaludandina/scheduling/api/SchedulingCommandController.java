@@ -13,7 +13,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lado de escritura de Agenda: cada endpoint despacha un comando y responde 204 sin cuerpo. */
+/**
+ * Lado de escritura de Agenda: cada endpoint despacha un comando y responde 204 sin cuerpo.
+ *
+ * CQRS lado comando: PublishSlotHandler y BookSlotHandler (cableados en SchedulingConfiguration).
+ */
 @RestController
 @RequestMapping("/scheduling/slots")
 public class SchedulingCommandController {
@@ -40,6 +44,9 @@ public class SchedulingCommandController {
                 request.start(), request.end()));
     }
 
+    /**
+     * POST /scheduling/slots/{id}/bookings → BookSlotHandler (lock pesimista + SlotBooked al outbox).
+     */
     @PostMapping("/{slotId}/bookings")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void book(@PathVariable String slotId, @RequestBody BookSlotRequest request) {

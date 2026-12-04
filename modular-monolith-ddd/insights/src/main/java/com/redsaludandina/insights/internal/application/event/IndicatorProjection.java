@@ -16,6 +16,8 @@ import java.util.function.Function;
 /**
  * Proyección de un tipo de evento sobre el indicador del centro y mes en que ocurrió. El inbox se
  * registra en la misma transacción que el indicador: un evento repetido no cuenta dos veces.
+ *
+ * Patrón: Projection (read model alimentado por eventos) parametrizada por una Rule (InsightsRules).
  */
 public final class IndicatorProjection<E extends DomainEvent> implements EventConsumer<E> {
 
@@ -58,6 +60,9 @@ public final class IndicatorProjection<E extends DomainEvent> implements EventCo
         });
     }
 
+    /**
+     * Busca (o crea) el indicador del centro y del mes del evento, aplica la regla y lo guarda.
+     */
     private void project(E event) {
         String centerId = rule.centerOf().apply(event);
         YearMonth period = YearMonth.from(event.occurredAt().atZone(clock.getZone()));

@@ -43,6 +43,11 @@ public final class S3AttachmentStorage implements AttachmentStorage {
         return "episodes/" + episodeId.value() + "/attachments/" + attachmentId.value();
     }
 
+    /**
+     * HASH + cifrado: convierte la huella hex a Base64 (formato x-amz-checksum-sha256) y la firma dentro de
+     * la URL junto con SSE-KMS. S3 recalcula el SHA-256 al recibir el archivo y rechaza la subida si no
+     * coincide; además el objeto queda cifrado en reposo con la clave KMS del contexto.
+     */
     @Override
     public UploadLink presignUpload(ClinicalId episodeId, ClinicalId attachmentId, String sha256) {
         String hash = sha256.strip().toLowerCase(Locale.ROOT);
@@ -62,6 +67,9 @@ public final class S3AttachmentStorage implements AttachmentStorage {
         return new UploadLink(uri(signed.url()), signed.signedHeaders(), key, signed.expiration());
     }
 
+    /**
+     * URL GET firmada (SigV4) que vence en {@code redsalud.s3.url-validity} (10 min por defecto).
+     */
     @Override
     public DownloadLink presignDownload(String storageKey) {
         PresignedGetObjectRequest signed = presigner.presignGetObject(request -> request

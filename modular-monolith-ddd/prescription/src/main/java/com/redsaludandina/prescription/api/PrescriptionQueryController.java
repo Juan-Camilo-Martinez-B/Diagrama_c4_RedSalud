@@ -7,7 +7,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lado de lectura de Receta: solo el estado (sin detalle clínico), sin efectos. */
+/**
+ * Lado de lectura de Receta: solo el estado (sin detalle clínico), sin efectos.
+ *
+ * CQRS lado consulta: GetPrescriptionStatusHandler → JpaPrescriptionReadModel (proyección JPQL).
+ */
 @RestController
 public class PrescriptionQueryController {
 

@@ -6,7 +6,13 @@ import com.redsaludandina.episode.internal.domain.model.AttachmentType;
 import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.Require;
 
-/** Adjunta el archivo solo si su clave es la que el servidor asignó (nadie apunta a objetos ajenos). */
+/**
+ * Adjunta el archivo solo si su clave es la que el servidor asignó (nadie apunta a objetos ajenos).
+ *
+ * Interactúa con AttachmentStorage (S3AttachmentStorage.keyFor) y con EpisodeUpdater → Episode.attach.
+ * Seguridad: la clave S3 la decide el servidor ("episodes/{ep}/attachments/{att}"), así un cliente no puede
+ * asociar un objeto de otro episodio.
+ */
 public final class AttachFileHandler implements CommandHandler<AttachFileCommand> {
 
     private final EpisodeUpdater updater;

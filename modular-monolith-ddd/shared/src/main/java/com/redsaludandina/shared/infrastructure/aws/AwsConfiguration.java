@@ -26,6 +26,15 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Clientes de AWS en la ÚNICA región del despliegue (ADR-05). {@code redsalud.aws.endpoint} apunta a
  * un emulador si se quiere probar sin AWS; las credenciales locales son ficticias.
+ *
+ * Beans condicionales (perfil aws vs local):
+ * - S3Presigner: siempre; firma URL de adjuntos (S3AttachmentStorage, episode). En local firma con
+ *   credenciales ficticias sin salir a la red.
+ * - S3Client: solo si {@code redsalud.audit.type=s3} → S3ObjectLockAccessLog (insights).
+ * - SqsClient: si la mensajería o la farmacia usan SQS.
+ * - SqsFifoPublisher (@Primary): reemplaza a DeliveringEventBus cuando {@code messaging.type=sqs}.
+ * - SqsFifoReceiver: sondea la cola y entrega a los consumidores en proceso.
+ * Patrón: Strategy elegido por configuración (Spring @Conditional*), el dominio no cambia.
  */
 @Configuration
 public class AwsConfiguration {
@@ -34,6 +43,10 @@ public class AwsConfiguration {
     private final URI endpoint;
     private final AwsCredentialsProvider credentials;
 
+    /**
+     * {@code local-credentials=true} (application-local.properties) usa credenciales estáticas "local"; en
+     * AWS se usa la cadena por defecto (rol de la tarea ECS/EC2), nunca claves en archivos.
+     */
     public AwsConfiguration(@Value("${redsalud.aws.region}") String region,
                             @Value("${redsalud.aws.endpoint:}") String endpoint,
                             @Value("${redsalud.aws.local-credentials:false}") boolean localCredentials) {

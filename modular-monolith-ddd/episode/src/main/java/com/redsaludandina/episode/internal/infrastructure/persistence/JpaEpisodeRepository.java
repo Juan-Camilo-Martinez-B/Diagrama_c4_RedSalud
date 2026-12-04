@@ -8,6 +8,9 @@ import java.util.Optional;
 /**
  * Adaptador del lado de escritura. Guarda copiando el agregado sobre la entidad ya cargada en la
  * transacción, así JPA actualiza solo lo que cambió y verifica la versión.
+ *
+ * Implementa el puerto EpisodeRepository (aplicación). Lo crea EpisodeConfiguration y lo usan
+ * EpisodeUpdater y OpenEpisodeHandler.
  */
 public final class JpaEpisodeRepository implements EpisodeRepository {
 

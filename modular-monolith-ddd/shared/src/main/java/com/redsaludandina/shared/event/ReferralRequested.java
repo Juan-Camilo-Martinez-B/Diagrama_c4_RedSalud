@@ -5,7 +5,11 @@ import com.redsaludandina.shared.domain.DomainEvent;
 import com.redsaludandina.shared.domain.Require;
 import java.time.Instant;
 
-/** Un médico rural pidió una interconsulta. La analítica lo usa como base de la tasa de cierre. */
+/**
+ * Un médico rural pidió una interconsulta. La analítica lo usa como base de la tasa de cierre.
+ *
+ * Publica: referral (Referral.request). Consume: insights (IndicatorProjection).
+ */
 public record ReferralRequested(
         ClinicalId referralId,
         String centerId,

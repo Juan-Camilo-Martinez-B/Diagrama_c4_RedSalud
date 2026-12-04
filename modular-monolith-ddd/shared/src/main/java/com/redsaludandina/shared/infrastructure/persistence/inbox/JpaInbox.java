@@ -8,6 +8,9 @@ import java.util.function.Supplier;
 /**
  * Inbox de un contexto sobre Spring Data JPA. Si dos entregas del mismo evento compiten, la clave
  * primaria rechaza la segunda al confirmar y el evento se reintenta (y entonces ya figura como visto).
+ *
+ * Genérico sobre la entidad concreta de cada servicio: la *Configuration pasa el repositorio y un {@code
+ * Supplier} (p. ej. {@code ReferralInboxRecord::new}).
  */
 public final class JpaInbox<T extends InboxRecordEntity> implements InboxPort {
 
@@ -21,6 +24,10 @@ public final class JpaInbox<T extends InboxRecordEntity> implements InboxPort {
         this.clock = clock;
     }
 
+    /**
+     * Debe llamarse dentro de la transacción del consumidor: si el efecto falla, la fila del inbox también
+     * se deshace y el evento se podrá procesar en el reintento.
+     */
     @Override
     public boolean registerIfNew(String consumer, UUID eventId) {
         if (repository.existsById(InboxRecordEntity.idOf(consumer, eventId))) {

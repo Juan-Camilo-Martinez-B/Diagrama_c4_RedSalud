@@ -7,6 +7,9 @@ import java.util.regex.Pattern;
  * Identificador de un agregado clínico. Es un ULID generado en el CLIENTE (el dispositivo del centro
  * rural), lo que hace idempotente la sincronización offline: reenviar el mismo registro no duplica
  * episodios (Caso §4, ADR-03).
+ *
+ * Patrón DDD: Value Object. Lo usan todos los agregados clínicos (Episode, Slot, Booking, Prescription,
+ * Referral) y los eventos del lenguaje publicado. En pruebas se generan con {@code TestIds.id(n)}.
  */
 public record ClinicalId(String value) {
 

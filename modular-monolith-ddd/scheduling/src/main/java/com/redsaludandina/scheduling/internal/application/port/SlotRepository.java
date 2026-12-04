@@ -4,7 +4,11 @@ import com.redsaludandina.scheduling.internal.domain.model.Slot;
 import com.redsaludandina.shared.domain.ClinicalId;
 import java.util.Optional;
 
-/** Lado de escritura: carga y guarda el agregado {@link Slot} (puerto de salida). */
+/**
+ * Lado de escritura: carga y guarda el agregado {@link Slot} (puerto de salida).
+ *
+ * Implementación: JpaSlotRepository. Lo usan PublishSlotHandler y BookSlotHandler.
+ */
 public interface SlotRepository {
 
     boolean exists(ClinicalId slotId);

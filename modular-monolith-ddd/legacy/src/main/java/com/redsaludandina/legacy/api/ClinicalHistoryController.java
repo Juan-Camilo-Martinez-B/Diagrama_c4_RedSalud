@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Historial clínico del legado. Orden CQRS: (1) autorizar y auditar la lectura, (2) refrescar el
  * modelo de lectura si caducó, (3) consultar el modelo de lectura sin efectos.
+ *
+ * Interactúa con RecordHistoryReadHandler (→ identity + ClinicalRead), RefreshClinicalHistoryHandler (→
+ * LegacyHistorySource de la ACL) y GetClinicalHistoryHandler (→ modelo de lectura con caché).
  */
 @RestController
 public class ClinicalHistoryController {
@@ -37,6 +40,10 @@ public class ClinicalHistoryController {
         this.getHistory = getHistory;
     }
 
+    /**
+     * GET /legacy/history/{patientId}?centerId=&reason= — responde el historial canónico con el encabezado
+     * X-Data-Freshness (vigente o no, cuándo se obtuvo y cuándo caduca).
+     */
     @GetMapping("/legacy/history/{patientId}")
     ResponseEntity<ClinicalHistoryView> history(@PathVariable String patientId, @RequestParam String centerId,
                                                 @RequestParam String reason, @AuthenticatedUser String userId) {
@@ -50,6 +57,9 @@ public class ClinicalHistoryController {
         return "fresh=" + view.fresh() + "; obtained-at=" + view.obtainedAt() + "; expires-at=" + view.expiresAt();
     }
 
+    /**
+     * Legado caído y sin copia previa → 503 (Service Unavailable).
+     */
     @ExceptionHandler(LegacyUnavailableException.class)
     ProblemDetail legacyUnavailable(LegacyUnavailableException error) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, error.getMessage());

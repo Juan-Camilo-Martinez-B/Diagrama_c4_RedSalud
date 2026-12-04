@@ -24,6 +24,11 @@ public final class BookSlotHandler implements CommandHandler<BookSlotCommand> {
         this.clock = Require.notNull(clock, "clock");
     }
 
+    /**
+     * Concurrencia: findForUpdate hace SELECT ... FOR UPDATE (PESSIMISTIC_WRITE en SlotJpaRepository), así
+     * dos reservas simultáneas del mismo cupo se serializan y la segunda ve el cupo ocupado
+     * (SLOT_ALREADY_BOOKED). Por eso la reserva nunca se resuelve offline (REQUIRES_SERVER, ADR-003).
+     */
     @Override
     public void handle(BookSlotCommand command) {
         Require.notNull(command.slotId(), "slotId");

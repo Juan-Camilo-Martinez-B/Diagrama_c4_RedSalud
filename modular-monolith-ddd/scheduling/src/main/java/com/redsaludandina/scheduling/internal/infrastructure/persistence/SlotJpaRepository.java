@@ -10,6 +10,9 @@ public interface SlotJpaRepository extends Repository<SlotEntity, String> {
 
     boolean existsById(String id);
 
+    /**
+     * Bloqueo pesimista de escritura (SELECT ... FOR UPDATE) hasta el fin de la transacción.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<SlotEntity> findWithLockById(String id);
 

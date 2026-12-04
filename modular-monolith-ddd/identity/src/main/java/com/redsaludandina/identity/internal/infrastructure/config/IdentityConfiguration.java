@@ -17,7 +17,12 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Cableado del contexto Identidad y acceso. */
+/**
+ * Cableado del contexto Identidad y acceso.
+ *
+ * Composition Root del servicio: aquí, y solo aquí, se conectan los puertos con sus adaptadores
+ * (JpaUserRepository, JpaOutbox) y se crean los handlers sin anotaciones de Spring en la aplicación.
+ */
 @Configuration
 public class IdentityConfiguration {
 
@@ -30,6 +35,10 @@ public class IdentityConfiguration {
                 new OutboxRecorder(CONTEXT, outbox(outbox, serializer), clock), clock);
     }
 
+    /**
+     * Relevo del outbox de identity: publica AccessDenied (ruta a insights en
+     * application-local.properties).
+     */
     @Bean
     OutboxRelay identityOutboxRelay(IdentityOutboxRepository outbox, EventSerializer serializer, EventBusPort bus,
                                     Clock clock) {

@@ -17,6 +17,9 @@ final class CanonicalText {
         return value.replace("\\", "\\\\").replace("|", "\\|").replace("\r", "\\r").replace("\n", "\\n");
     }
 
+    /**
+     * Formato "TIPO|campo1|campo2...". Lo usan los toString de OfflineChange y OfflineItem.
+     */
     static String join(String type, String... fields) {
         return type + "|" + String.join("|", fields);
     }

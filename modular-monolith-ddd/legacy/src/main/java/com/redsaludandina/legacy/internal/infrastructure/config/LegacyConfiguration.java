@@ -23,7 +23,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Cableado de los casos de uso de Integración con el legado; recibe solo PUERTOS de la ACL. */
+/**
+ * Cableado de los casos de uso de Integración con el legado; recibe solo PUERTOS de la ACL.
+ *
+ * Composition Root de los casos de uso de legacy: recibe los puertos que publica AclConfiguration, el
+ * cliente de identity (HttpAccessChecker) y el outbox del contexto (ClinicalRead).
+ */
 @Configuration
 public class LegacyConfiguration {
 

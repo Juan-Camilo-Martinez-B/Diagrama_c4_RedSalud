@@ -7,6 +7,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * Destinos HTTP de cada evento del lenguaje publicado. La clave es el nombre del evento
  * ({@code SlotBooked}, {@code ClinicalRead}) y el valor es una lista de URLs separadas por coma.
+ *
+ * Se llena desde propiedades como {@code redsalud.events.remote.SlotBooked=http://localhost:8085,
+ * http://localhost:8087} (ver application-local.properties de cada servicio). Lo usa RemoteEventPublisher.
  */
 @ConfigurationProperties(prefix = "redsalud.events")
 public class EventRoutes {

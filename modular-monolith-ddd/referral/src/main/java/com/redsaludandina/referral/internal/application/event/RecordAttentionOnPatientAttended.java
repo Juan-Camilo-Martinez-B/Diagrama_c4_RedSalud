@@ -47,6 +47,9 @@ public final class RecordAttentionOnPatientAttended implements EventConsumer<Pat
         return PatientAttended.class;
     }
 
+    /**
+     * Ignora atenciones sin cupo; si no, registra el evento en el inbox y aplica, todo en una transacción.
+     */
     @Override
     public void consume(UUID eventId, PatientAttended event) {
         if (event.slotId() == null) {
@@ -69,6 +72,10 @@ public final class RecordAttentionOnPatientAttended implements EventConsumer<Pat
         writer.save(referral.get());
     }
 
+    /**
+     * Lanza EventOutOfOrderException: la transacción se deshace (también la fila del inbox) y el evento se
+     * reintenta cuando ya haya llegado SlotBooked.
+     */
     private void rejectIfOutOfOrder(PatientAttended event) {
         if (referrals.oldestRequestedFor(event.patientId()).isPresent()) {
             throw new EventOutOfOrderException("PatientAttended del episodio " + event.episodeId()

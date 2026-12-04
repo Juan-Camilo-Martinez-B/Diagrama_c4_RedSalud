@@ -4,6 +4,10 @@ import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.Require;
 import java.time.Clock;
 
+/**
+ * Cierra la teleconsulta: Episode.markAttended registra PatientAttended, que EpisodeUpdater guarda en el
+ * outbox. Consumidores: referral e insights.
+ */
 public final class CloseTeleconsultationHandler implements CommandHandler<CloseTeleconsultationCommand> {
 
     private final EpisodeUpdater updater;

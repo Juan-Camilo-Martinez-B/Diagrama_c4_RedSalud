@@ -12,6 +12,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Recibe un evento de otro servicio y lo entrega a los consumidores de este proceso.
  * No vuelve a publicarlo: así un evento no rebota entre servicios.
+ *
+ * Es el lado receptor de RemoteEventPublisher (perfil local). Vive en shared, así que cada servicio expone
+ * POST /api/events. Interactúa con EventSerializer y con InProcessEventBus; la idempotencia la dan los
+ * consumidores mediante su Inbox (el mismo eventId llega en cada reintento).
  */
 @RestController
 public class EventInboxController {
@@ -26,6 +30,10 @@ public class EventInboxController {
         this.clock = clock;
     }
 
+    /**
+     * Deserializa por nombre de tipo y entrega a los consumidores locales. Si alguno falla,
+     * InProcessEventBus lanza → respuesta 5xx → el emisor reintenta en su próximo relevo.
+     */
     @PostMapping("/api/events")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void receive(@RequestBody EventNotice notice) {

@@ -9,6 +9,10 @@ import com.redsaludandina.shared.event.PrescriptionSigned;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas unitarias del agregado Prescription: firma única e idempotente, inmutabilidad, firmante =
+ * prescriptor, receta sin medicamentos y envío a farmacia una sola vez.
+ */
 class PrescriptionTest {
 
     private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");

@@ -22,6 +22,9 @@ final class SyncBatchProcessor {
         this.target = Require.notNull(target, "target");
     }
 
+    /**
+     * Devuelve los resultados en el ORDEN ORIGINAL del lote aunque se apliquen ordenados por agregado.
+     */
     SyncResult process(String centerId, List<OfflineItem> items) {
         ItemResult[] results = new ItemResult[items.size()];
         Set<String> stoppedAggregates = new HashSet<>();
@@ -38,6 +41,10 @@ final class SyncBatchProcessor {
                 .toList();
     }
 
+    /**
+     * Si el agregado quedó detenido por un pendiente anterior, este cambio también queda pendiente
+     * (ORDER_PENDING) para no aplicar, por ejemplo, "cerrar" sin "abrir".
+     */
     private ItemResult processInOrder(String centerId, OfflineItem item, Set<String> stoppedAggregates) {
         ItemResult result = stoppedAggregates.contains(item.aggregateId())
                 ? ItemResult.pending(item.changeId(), ItemResult.ORDER_PENDING,
@@ -49,6 +56,9 @@ final class SyncBatchProcessor {
         return result;
     }
 
+    /**
+     * Cada cambio corre su propio handler (y su propia transacción). Cualquier excepción se clasifica.
+     */
     private ItemResult apply(String centerId, OfflineItem item) {
         try {
             Require.notNull(item.change(), "change").applyTo(target, centerId);

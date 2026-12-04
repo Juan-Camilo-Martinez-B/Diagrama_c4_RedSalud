@@ -12,6 +12,9 @@ public final class JpaAccessLogWriter implements AccessLogWriter {
         this.jpa = jpa;
     }
 
+    /**
+     * Idempotente: el id del registro es el id del evento; si ya existe, no se escribe de nuevo.
+     */
     @Override
     public boolean appendIfAbsent(AccessRecord accessRecord) {
         if (jpa.existsById(accessRecord.id())) {

@@ -10,7 +10,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** La capa anticorrupción vive dentro del servicio de legado y nadie más la referencia. */
+/**
+ * La capa anticorrupción vive dentro del servicio de legado y nadie más la referencia.
+ *
+ * Reglas ArchUnit de ADR-002: el modelo del legado no sale de la ACL, la ACL solo se usa desde la
+ * infraestructura de legacy, el núcleo de legacy no depende de infraestructura, ningún otro servicio
+ * depende de legacy, solo el adaptador implementa LegacyHistorySource y los clientes del legado no conocen
+ * el modelo canónico.
+ */
 class AntiCorruptionLayerTest {
 
     private static final String BASE = "com.redsaludandina";

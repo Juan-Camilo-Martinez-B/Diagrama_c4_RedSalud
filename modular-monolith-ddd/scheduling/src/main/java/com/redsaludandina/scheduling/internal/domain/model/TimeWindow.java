@@ -14,6 +14,9 @@ public record TimeWindow(Instant start, Instant end) {
         }
     }
 
+    /**
+     * Un cupo que ya empezó no se puede reservar (SLOT_ALREADY_STARTED en Slot.book).
+     */
     public boolean hasStarted(Instant now) {
         return !now.isBefore(start);
     }

@@ -4,6 +4,9 @@ package com.redsaludandina.shared.domain;
  * Validaciones de entrada de los objetos de dominio. Un dato mal formado es un error del que
  * llama ({@link IllegalArgumentException}); una regla de negocio incumplida es
  * {@link BusinessRuleException}.
+ *
+ * Patrón: Guard Clauses. Se usa en constructores compactos de records y en constructores de handlers para
+ * fallar rápido. {@code ErrorHandler} convierte la IllegalArgumentException en HTTP 400.
  */
 public final class Require {
 

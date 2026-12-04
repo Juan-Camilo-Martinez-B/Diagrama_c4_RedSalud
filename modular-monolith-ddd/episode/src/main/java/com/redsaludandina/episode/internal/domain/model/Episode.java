@@ -20,6 +20,10 @@ import java.util.Optional;
  * Episodio clínico de una teleconsulta (raíz de agregado). Se puede crear y modificar sin conexión:
  * su id es un ULID del cliente y cada campo clínico se resuelve con last-writer-wins por sello de
  * centro, auditando el valor descartado (Caso §4).
+ *
+ * Interactúa con: CareRecord/ClinicalValue/LastWriterWins (resolución de conflictos), Attachment, y emite
+ * ClinicalValueDiscarded, PatientAttended y ClinicalRead (shared.event). Se persiste con
+ * JpaEpisodeRepository/EpisodeEntity. Probado en EpisodeTest.
  */
 public final class Episode extends AggregateRoot<ClinicalId> {
 
@@ -49,10 +53,16 @@ public final class Episode extends AggregateRoot<ClinicalId> {
         this.attendedAt = attendedAt;
     }
 
+    /**
+     * Fábrica para un episodio nuevo (estado OPEN, nota vacía).
+     */
     public static Episode open(ClinicalId id, String patientId, ClinicalId slotId, String centerId) {
         return new Episode(id, patientId, slotId, centerId, EpisodeStatus.OPEN, CareRecord.empty(), List.of(), null);
     }
 
+    /**
+     * Fábrica de reconstitución desde persistencia (no emite eventos ni revalida transiciones).
+     */
     public static Episode restore(ClinicalId id, String patientId, ClinicalId slotId, String centerId,
                                   EpisodeStatus status, CareRecord care, Collection<Attachment> attachments,
                                   Instant attendedAt) {
@@ -69,6 +79,10 @@ public final class Episode extends AggregateRoot<ClinicalId> {
                 () -> care = care.with(field, incoming));
     }
 
+    /**
+     * Mismo valor → nada. Distinto → gana el sello más reciente; si los textos difieren se emite
+     * ClinicalValueDiscarded con el valor conservado y el descartado ("no se descarta nada").
+     */
     private void resolve(CareField field, ClinicalValue current, ClinicalValue incoming, Instant now) {
         if (current.equals(incoming)) {
             return;
@@ -110,6 +124,9 @@ public final class Episode extends AggregateRoot<ClinicalId> {
         record(new ClinicalRead(userId, resource(), reason, now));
     }
 
+    /**
+     * Auditoría de lectura de un adjunto: recurso "episode/{id}/attachment/{attId}".
+     */
     public void recordAttachmentRead(ClinicalId attachmentId, String userId, String reason, Instant now) {
         if (!attachments.containsKey(Require.notNull(attachmentId, "attachmentId"))) {
             throw new BusinessRuleException(ATTACHMENT_NOT_FOUND, "El episodio " + id + " no tiene el adjunto " + attachmentId);
@@ -117,6 +134,9 @@ public final class Episode extends AggregateRoot<ClinicalId> {
         record(new ClinicalRead(userId, resource() + "/attachment/" + attachmentId, reason, now));
     }
 
+    /**
+     * Identificador auditable del episodio; lo usan identity (ClinicalResource) e insights (access-log).
+     */
     public String resource() {
         return "episode/" + id;
     }

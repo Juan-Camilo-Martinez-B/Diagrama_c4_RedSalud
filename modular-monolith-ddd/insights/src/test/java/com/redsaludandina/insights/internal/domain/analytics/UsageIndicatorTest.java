@@ -12,6 +12,10 @@ import java.time.Instant;
 import java.time.YearMonth;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas del indicador de uso: espera promedio y tasa de cierre, valores desconocidos sin datos y rechazo
+ * de eventos de otro centro.
+ */
 class UsageIndicatorTest {
 
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");

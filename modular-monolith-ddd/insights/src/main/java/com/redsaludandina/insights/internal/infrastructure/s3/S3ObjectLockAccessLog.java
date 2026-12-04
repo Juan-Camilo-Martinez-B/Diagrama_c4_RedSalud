@@ -61,6 +61,10 @@ public final class S3ObjectLockAccessLog implements AccessLogWriter, AccessLogRe
         return prefixOf(accessRecord.resource()) + accessRecord.occurredAt() + "_" + accessRecord.id() + ".json";
     }
 
+    /**
+     * Escritura WORM: Object Lock COMPLIANCE con retención = occurredAt + redsalud.audit.retention,
+     * If-None-Match para no sobrescribir y checksum SHA-256 calculado por el SDK para integridad.
+     */
     @Override
     public boolean appendIfAbsent(AccessRecord accessRecord) {
         StoredRecord stored = new StoredRecord(accessRecord.id(), accessRecord.type().name(), accessRecord.userId(),
@@ -88,6 +92,9 @@ public final class S3ObjectLockAccessLog implements AccessLogWriter, AccessLogRe
         return false;
     }
 
+    /**
+     * Lista el prefijo del recurso, lee cada objeto JSON y lo ordena por fecha e id.
+     */
     @Override
     public List<AccessLogLine> entriesOf(String resource) {
         return s3.listObjectsV2Paginator(listing -> listing.bucket(bucket).prefix(prefixOf(resource)))

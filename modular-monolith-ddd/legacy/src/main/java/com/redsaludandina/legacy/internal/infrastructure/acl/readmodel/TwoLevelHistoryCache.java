@@ -23,6 +23,10 @@ public final class TwoLevelHistoryCache {
         this.shared = shared;
     }
 
+    /**
+     * Orden de búsqueda: L1 (Caffeine, 2 min) → L2 compartida (10 min) → carga desde la base, que luego se
+     * guarda en ambos niveles.
+     */
     public Optional<ClinicalHistoryView> find(String patientId, Function<String, Optional<ClinicalHistoryView>> load) {
         ClinicalHistoryView hit = local.getIfPresent(patientId);
         if (hit != null) {
@@ -31,6 +35,9 @@ public final class TwoLevelHistoryCache {
         return fromSharedOrLoad(patientId, load);
     }
 
+    /**
+     * Lo llama CachingHistoryReadModelWriter tras guardar una copia nueva (consistencia de lectura).
+     */
     public void invalidate(String patientId) {
         local.invalidate(patientId);
         shared.invalidate(patientId);

@@ -34,7 +34,12 @@ import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Cableado del contexto Receta. */
+/**
+ * Cableado del contexto Receta.
+ *
+ * Composition Root de prescription. Strategy por configuración para la farmacia (local vs SQS), inbox del
+ * consumidor y OutboxRelay del contexto.
+ */
 @Configuration
 public class PrescriptionConfiguration {
 

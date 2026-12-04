@@ -9,6 +9,10 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas unitarias del dominio de autorización (sin Spring ni base de datos): una por rol, más el caso
+ * "usuario sin perfil" y la invariante de atributos obligatorios.
+ */
 class RoleTest {
 
     private static final ClinicalResource EPISODE = new ClinicalResource("episode/1", "pac-1", "centro-a", null);

@@ -15,6 +15,10 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Prueba unitaria del relevo del outbox con dobles en memoria (OutboxPort anónimo y un EventBusPort
+ * lambda). Verifica la garantía de orden por agregado descrita en ADR-003.
+ */
 class OutboxRelayTest {
 
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");
@@ -24,6 +28,9 @@ class OutboxRelayTest {
                 new ReferralClosed(TestIds.id(1), "centro-a", NOW), NOW);
     }
 
+    /**
+     * Escenario: A1 falla, A2 se difiere (mismo agregado) y B1 se publica. Resultado esperado (1, 1, 1).
+     */
     @Test
     void aFailureDefersTheFollowingMessagesOfTheSameAggregateOnly() {
         OutboxMessage failing = message("A");

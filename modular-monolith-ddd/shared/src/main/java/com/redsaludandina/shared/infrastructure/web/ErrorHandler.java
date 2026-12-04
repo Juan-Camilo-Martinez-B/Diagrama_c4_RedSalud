@@ -10,7 +10,15 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Traduce las excepciones de dominio y aplicación a respuestas HTTP (RFC 9457). */
+/**
+ * Traduce las excepciones de dominio y aplicación a respuestas HTTP (RFC 9457).
+ *
+ * Mapa de excepciones a HTTP (ProblemDetail):
+ * - BusinessRuleException / DuplicateRecordException → 409 (con {@code code}).
+ * - ResourceNotFoundException → 404. ForbiddenAccessException → 403. UnauthenticatedException → 401.
+ * - IllegalArgumentException / DateTimeParseException → 400.
+ * Cada servicio puede añadir su propio advice (p. ej. IdempotencyAdvice en episode → 422).
+ */
 @RestControllerAdvice
 public class ErrorHandler {
 

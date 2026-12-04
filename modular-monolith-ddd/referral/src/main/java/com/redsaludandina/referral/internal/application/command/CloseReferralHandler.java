@@ -8,6 +8,9 @@ import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.Require;
 import java.time.Clock;
 
+/**
+ * Cierra la interconsulta (solo desde ATTENDED) y deja ReferralClosed en el outbox vía ReferralWriter.
+ */
 public final class CloseReferralHandler implements CommandHandler<CloseReferralCommand> {
 
     private final ReferralRepository referrals;

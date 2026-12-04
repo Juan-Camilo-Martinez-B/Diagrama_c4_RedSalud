@@ -9,7 +9,12 @@ import java.util.Arrays;
 import java.util.Optional;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Adaptador del lado de escritura de los recibos: R se guarda como JSON. */
+/**
+ * Adaptador del lado de escritura de los recibos: R se guarda como JSON.
+ *
+ * Implementa SyncReceiptRepository. La columna idempotency_key es PK: si dos instancias guardan el mismo
+ * recibo a la vez, la segunda recibe DuplicateRecordException (SyncOfflineBatchHandler la ignora).
+ */
 public final class JpaSyncReceiptRepository implements SyncReceiptRepository {
 
     /** Forma JSON de cada resultado; el modelo de lectura la lee con los mismos nombres. */

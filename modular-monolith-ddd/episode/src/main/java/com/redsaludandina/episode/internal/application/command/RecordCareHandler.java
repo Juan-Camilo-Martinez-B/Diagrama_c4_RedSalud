@@ -17,6 +17,9 @@ public final class RecordCareHandler implements CommandHandler<RecordCareCommand
         this.clock = Require.notNull(clock, "clock");
     }
 
+    /**
+     * Construye el CenterStamp (centro + instante del dispositivo) y delega en Episode.recordCare.
+     */
     @Override
     public void handle(RecordCareCommand command) {
         CareField field = CareField.parse(command.field());

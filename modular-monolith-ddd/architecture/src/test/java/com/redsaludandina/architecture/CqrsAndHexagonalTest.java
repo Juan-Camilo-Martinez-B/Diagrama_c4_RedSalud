@@ -14,7 +14,17 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** CQRS, hexagonal y frontera de cada servicio: la API no ve el dominio ni la infraestructura. */
+/**
+ * CQRS, hexagonal y frontera de cada servicio: la API no ve el dominio ni la infraestructura.
+ *
+ * Pruebas de ARQUITECTURA con ArchUnit (fitness functions). Leen los JAR ya compilados de los siete
+ * servicios y fallan el build si se rompe una decisión de diseño:
+ * - CQRS: los comandos devuelven void; las consultas no tocan dominio, repositorios, outbox ni UnitOfWork.
+ * - Hexagonal/Clean: dominio sin Spring/JPA; aplicación sin frameworks ni infraestructura; la API no ve el
+ *   interior; las entidades JPA viven en infraestructura.
+ * - Límites de servicio (ADR-001): un servicio solo puede usar de otro el contrato identity.api.client.
+ * - Sin ciclos entre módulos.
+ */
 class CqrsAndHexagonalTest {
 
     private static final String[] SERVICES = {"identity", "scheduling", "episode", "prescription", "referral",
@@ -31,6 +41,10 @@ class CqrsAndHexagonalTest {
 
     private static JavaClasses classes;
 
+    /**
+     * Importa todo com.redsaludandina (sin pruebas) y comprueba que realmente ve las clases de los
+     * servicios: si el classpath estuviera vacío, las reglas pasarían "en falso".
+     */
     @BeforeAll
     static void importClasses() throws ClassNotFoundException {
         classes = new ClassFileImporter()

@@ -9,6 +9,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Unidad de trabajo sobre la transacción JPA de Spring. Traduce la violación de una restricción única
  * a {@link DuplicateRecordException}, que la aplicación entiende como «ya estaba aplicado».
+ *
+ * Implementa el puerto {@code UnitOfWork}; lo crea SharedConfiguration. La restricción única que dispara el
+ * duplicado puede ser la PK del episodio (mismo ULID), la clave de idempotencia de {@code
+ * episode.sync_receipt} o la PK del inbox.
  */
 public final class SpringUnitOfWork implements UnitOfWork {
 

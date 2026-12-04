@@ -10,7 +10,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Fila JPA de un cupo; la reserva vive en la misma fila (a lo sumo una por cupo). */
+/**
+ * Fila JPA de un cupo; la reserva vive en la misma fila (a lo sumo una por cupo).
+ *
+ * Tabla scheduling.slot. Patrón Data Mapper: fromDomain / toDomain.
+ */
 @Entity
 @Table(schema = "scheduling", name = "slot")
 public class SlotEntity {

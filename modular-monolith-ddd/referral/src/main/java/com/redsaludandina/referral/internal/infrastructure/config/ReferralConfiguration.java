@@ -27,7 +27,12 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Cableado del contexto Interconsulta. */
+/**
+ * Cableado del contexto Interconsulta.
+ *
+ * Composition Root de referral: ReferralWriter (repositorio + outbox), los dos consumidores con su JpaInbox
+ * (referral.inbox), la consulta de alertas y el OutboxRelay.
+ */
 @Configuration
 public class ReferralConfiguration {
 

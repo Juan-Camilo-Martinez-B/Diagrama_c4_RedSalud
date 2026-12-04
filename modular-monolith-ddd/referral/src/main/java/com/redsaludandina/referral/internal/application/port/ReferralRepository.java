@@ -4,7 +4,11 @@ import com.redsaludandina.referral.internal.domain.model.Referral;
 import com.redsaludandina.shared.domain.ClinicalId;
 import java.util.Optional;
 
-/** Lado de escritura: carga y guarda el agregado {@link Referral} (puerto de salida). */
+/**
+ * Lado de escritura: carga y guarda el agregado {@link Referral} (puerto de salida).
+ *
+ * Implementación: JpaReferralRepository (consultas derivadas de Spring Data en ReferralJpaRepository).
+ */
 public interface ReferralRepository {
 
     boolean exists(ClinicalId referralId);

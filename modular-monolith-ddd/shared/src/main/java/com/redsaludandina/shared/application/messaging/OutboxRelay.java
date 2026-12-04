@@ -13,6 +13,10 @@ import java.util.Set;
  * agregado no se publican en esta vuelta (se reintentan en la próxima), pero los de otros agregados
  * sí. Si se cae entre publicar y marcar, el mensaje se publicará de nuevo: por eso los consumidores
  * toleran duplicados.
+ *
+ * Quién lo invoca: {@code ScheduledOutboxRelay} cada {@code redsalud.outbox.interval} (2 s). Cada servicio
+ * registra su propio OutboxRelay como @Bean (identityOutboxRelay, episodeOutboxRelay...). Probado en {@code
+ * OutboxRelayTest}.
  */
 public final class OutboxRelay {
 
@@ -26,6 +30,10 @@ public final class OutboxRelay {
         this.clock = Require.notNull(clock, "clock");
     }
 
+    /**
+     * Una vuelta del relevo: lee hasta {@code limit} pendientes en orden de secuencia y publica cada uno.
+     * {@code blockedAggregates} recuerda qué agregados fallaron en esta vuelta para no romper el orden.
+     */
     public RelayResult relay(int limit) {
         if (limit <= 0) {
             throw new IllegalArgumentException("El límite del relevo debe ser positivo");
@@ -38,6 +46,10 @@ public final class OutboxRelay {
         return result;
     }
 
+    /**
+     * Publica y marca como publicado. Si el bus lanza, bloquea el agregado y devuelve FAILED; el mensaje
+     * queda con published_at nulo y se reintentará en la próxima vuelta (entrega al menos una vez).
+     */
     private RelayResult relayOne(OutboxMessage message, Set<String> blockedAggregates) {
         if (blockedAggregates.contains(message.aggregateId())) {
             return RelayResult.DEFERRED;

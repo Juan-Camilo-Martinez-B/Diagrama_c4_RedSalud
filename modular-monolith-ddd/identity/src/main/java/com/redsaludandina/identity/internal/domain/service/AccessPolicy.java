@@ -8,6 +8,9 @@ import java.util.Optional;
 /**
  * Servicio de dominio: decide si un usuario puede acceder a un recurso clínico. Un usuario sin perfil
  * de acceso nunca accede (negar por defecto).
+ *
+ * Patrón DDD: Domain Service (la regla no pertenece a una sola entidad porque incluye el caso "no hay
+ * usuario"). Lo invoca AuthorizeAccessHandler; se prueba en RoleTest.
  */
 public final class AccessPolicy {
 

@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.RestController;
  * Sincronización offline de episodios (diagrama de secuencia del caso). Despacha el comando del lote
  * y luego consulta la respuesta R: 201 si el lote se procesó, 200 si se repitió R, 422 si la
  * Idempotency-Key ya se usó con otro lote.
+ *
+ * Interactúa con SyncOfflineBatchHandler (comando) y GetSyncResultHandler (consulta), e indirectamente con
+ * IdempotencyAdvice (422) y ErrorHandler. ADR-003.
  */
 @RestController
 public class EpisodeSyncController {
@@ -35,6 +38,11 @@ public class EpisodeSyncController {
     record SyncBatchRequest(String centerId, List<SyncItemRequest> items) {
     }
 
+    /**
+     * POST /episodes/sync con encabezado Idempotency-Key. 201 = lote procesado ahora; 200 = se repitió la
+     * respuesta guardada (replayed). La respuesta siempre se lee del recibo persistido, así dos instancias
+     * del servicio contestan igual.
+     */
     @PostMapping("/episodes/sync")
     ResponseEntity<SyncResultView> sync(@RequestHeader(Headers.IDEMPOTENCY_KEY) String idempotencyKey,
                                         @RequestBody SyncBatchRequest request) {

@@ -76,10 +76,16 @@ public final class UsageIndicator {
         }
     }
 
+    /**
+     * Espera promedio entre la reserva y el inicio del cupo (vacío si no hubo reservas).
+     */
     public Optional<Duration> averageWait() {
         return bookings == 0 ? Optional.empty() : Optional.of(totalWait.dividedBy(bookings));
     }
 
+    /**
+     * Tasa de cierre de interconsultas = cerradas / solicitadas (vacío si no hubo solicitudes).
+     */
     public Optional<Double> closureRate() {
         return referralsRequested == 0 ? Optional.empty() : Optional.of((double) referralsClosed / referralsRequested);
     }

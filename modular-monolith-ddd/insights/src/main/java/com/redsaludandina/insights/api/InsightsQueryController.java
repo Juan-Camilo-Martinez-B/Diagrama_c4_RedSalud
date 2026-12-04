@@ -27,11 +27,18 @@ public class InsightsQueryController {
         this.getUsageIndicator = getUsageIndicator;
     }
 
+    /**
+     * GET /insights/access-log?resource=episode/... — quién leyó, quién fue rechazado y qué conflicto se
+     * fusionó (ADR-004). La misma pregunta en SQL está en docs/audit/quien-vio.sql.
+     */
     @GetMapping("/insights/access-log")
     List<AccessLogLine> accessLog(@RequestParam String resource) {
         return whoAccessed.handle(new WhoAccessedQuery(resource));
     }
 
+    /**
+     * GET /insights/indicators/{centro}/{yyyy-MM} — conteos y promedios del centro en el mes.
+     */
     @GetMapping("/insights/indicators/{centerId}/{period}")
     UsageIndicatorView indicator(@PathVariable String centerId, @PathVariable String period) {
         return getUsageIndicator.handle(new GetUsageIndicatorQuery(centerId, period));

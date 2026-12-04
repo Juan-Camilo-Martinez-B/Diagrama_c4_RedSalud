@@ -7,6 +7,9 @@ import java.util.Set;
 /**
  * Atributos con los que se decide el acceso además del rol (Caso §5): centro, especialidad y los
  * pacientes con los que el usuario tiene relación de atención.
+ *
+ * Value Object. Los métodos de consulta (belongsTo, coversSpecialty, isRelatedTo) los usa Role para
+ * decidir; así la regla queda expresada en el lenguaje del dominio.
  */
 public record AccessAttributes(String centerId, String specialty, Set<String> relatedPatients) {
 

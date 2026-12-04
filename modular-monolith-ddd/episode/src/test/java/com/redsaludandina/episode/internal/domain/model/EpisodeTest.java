@@ -12,6 +12,10 @@ import com.redsaludandina.shared.event.PatientAttended;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas unitarias del agregado Episode: last-writer-wins con evento de valor descartado, cierre con
+ * motivo obligatorio y un solo PatientAttended, adjuntos idempotentes y auditoría de lecturas.
+ */
 class EpisodeTest {
 
     private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");

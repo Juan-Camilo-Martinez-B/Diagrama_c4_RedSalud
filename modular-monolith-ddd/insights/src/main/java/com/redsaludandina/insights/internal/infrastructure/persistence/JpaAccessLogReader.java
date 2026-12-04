@@ -4,6 +4,10 @@ import com.redsaludandina.insights.internal.application.port.AccessLogReader;
 import com.redsaludandina.insights.internal.application.query.AccessLogLine;
 import java.util.List;
 
+/**
+ * Adaptador local del puerto AccessLogReader: delega en AccessRecordQueryRepository, que proyecta la tabla
+ * insights.access_record directo al DTO AccessLogLine.
+ */
 public final class JpaAccessLogReader implements AccessLogReader {
 
     private final AccessRecordQueryRepository queries;

@@ -37,7 +37,11 @@ public final class NightlyMaterializationJob {
         this.ttl = ttl;
     }
 
-    /** Devuelve cuántos historiales rematerializó. */
+    /**
+     * Devuelve cuántos historiales rematerializó.
+     *
+     * Lectura incremental: usa la marca de la última corrida (legacy.job_state) y la actualiza al terminar.
+     */
     public int run() {
         Instant now = clock.instant();
         Instant since = state.findById(NAME).map(JobStateEntity::lastRun).orElse(Instant.EPOCH);

@@ -18,6 +18,10 @@ import java.util.Optional;
  * Copia vigente → no toca el legado (p95 ≤ 2 s). Copia caducada o ausente → consulta el legado
  * (límite 6 s). Si el legado no responde pero hay una copia caducada, se conserva esa copia: la
  * consulta la mostrará marcada como no vigente.
+ *
+ * Patrón: Cache-Aside / Stale-While-Error. Interactúa con HistoryReadModelWriter
+ * (CachingHistoryReadModelWriter → JPA + invalidación de caché) y LegacyHistorySource
+ * (ResilientLegacyHistorySource → LegacyHistoryAdapter → LegacyDbClient).
  */
 public final class RefreshClinicalHistoryHandler implements CommandHandler<RefreshClinicalHistoryCommand> {
 
@@ -44,6 +48,10 @@ public final class RefreshClinicalHistoryHandler implements CommandHandler<Refre
         }
     }
 
+    /**
+     * Consulta el legado y guarda la copia canónica. Si el legado falla y había copia vieja, se tolera
+     * (degradación elegante); si no había copia, la falla sube como 503.
+     */
     private void refresh(String patientId, boolean hasStaleCopy, Instant now) {
         try {
             ClinicalHistory fresh = legacy.fetch(patientId, FreshnessMark.withTtl(now, ttl, HistorySource.DIRECT_LEGACY))

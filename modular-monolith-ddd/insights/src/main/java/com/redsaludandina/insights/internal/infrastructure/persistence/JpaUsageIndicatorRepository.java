@@ -5,6 +5,10 @@ import com.redsaludandina.insights.internal.domain.analytics.UsageIndicator;
 import java.time.YearMonth;
 import java.util.Optional;
 
+/**
+ * Adaptador de escritura del puerto UsageIndicatorRepository (tabla insights.usage_indicator, una fila por
+ * centro y mes). Lo usa IndicatorProjection.
+ */
 public final class JpaUsageIndicatorRepository implements UsageIndicatorRepository {
 
     private final UsageIndicatorJpaRepository jpa;

@@ -9,6 +9,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Publica los eventos del outbox en una cola SQS FIFO. El grupo es {@code contexto:agregado}, así SQS
  * entrega en orden los eventos de cada agregado; la deduplicación usa el id del evento.
+ *
+ * Adaptador del puerto EventBusPort para el perfil aws (ADR-003). Lo crea AwsConfiguration; lo invoca
+ * OutboxRelay. La deduplicación de SQS (5 min) más el Inbox del consumidor cubren el caso en que el relevo
+ * publique dos veces el mismo evento.
  */
 public final class SqsFifoPublisher implements EventBusPort {
 
@@ -27,6 +31,10 @@ public final class SqsFifoPublisher implements EventBusPort {
         this.json = json;
     }
 
+    /**
+     * Serializa el evento (EventSerializer) dentro de un EventEnvelope y lo envía con messageGroupId =
+     * "contexto:agregado" (orden) y messageDeduplicationId = eventId (exactly-once de SQS).
+     */
     @Override
     public void publish(OutboxMessage message) {
         EventEnvelope envelope = new EventEnvelope(message.eventId(), message.context(), message.aggregateId(),

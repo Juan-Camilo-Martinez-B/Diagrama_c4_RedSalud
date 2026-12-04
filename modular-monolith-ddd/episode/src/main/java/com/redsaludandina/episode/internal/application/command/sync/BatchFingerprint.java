@@ -11,6 +11,14 @@ import java.util.stream.Collectors;
 /**
  * Huella SHA-256 del lote. Usa el {@code toString} canónico de cada cambio, ordenado por agregado y
  * secuencia, para que el mismo lote produzca la misma huella en cualquier instancia.
+ *
+ * HASH (ADR-003): la huella se guarda en episode.sync_receipt junto a la Idempotency-Key. Si llega la misma
+ * clave con otra huella → IdempotencyKeyReusedException (422). Pasos:
+ * - Ordenar los cambios (agregado, secuencia, changeId) para que el orden de llegada no importe.
+ * - Serializar cada cambio con su toString canónico (CanonicalText), nunca con el de Object.
+ * - Calcular SHA-256 sobre el texto UTF-8 y codificarlo en hexadecimal (64 caracteres).
+ * SHA-256 se usa como resumen de integridad (no como contraseña): no necesita sal. Probado en
+ * BatchFingerprintTest. Lo invoca SyncOfflineBatchHandler.
  */
 final class BatchFingerprint {
 
@@ -22,6 +30,9 @@ final class BatchFingerprint {
     private BatchFingerprint() {
     }
 
+    /**
+     * Huella del lote: SHA-256(centro + "\n" + cambios canónicos ordenados).
+     */
     static String of(String centerId, List<OfflineItem> items) {
         return sha256(canonical(centerId, items));
     }
@@ -31,6 +42,9 @@ final class BatchFingerprint {
         return centerId + "\n" + body;
     }
 
+    /**
+     * MessageDigest SHA-256 de la JDK → HexFormat en minúsculas.
+     */
     private static String sha256(String canonical) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical.getBytes(StandardCharsets.UTF_8));

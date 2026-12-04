@@ -12,6 +12,9 @@ import java.time.Instant;
  *   <li>Misma clave con otro lote: se rechaza ({@link IdempotencyKeyReusedException}).</li>
  *   <li>Si R tenía pendientes, el reintento vuelve a procesar el lote (los cambios son idempotentes).</li>
  * </ul>
+ *
+ * Persistido por JpaSyncReceiptRepository en episode.sync_receipt (SyncReceiptEntity). Probado en
+ * SyncReceiptTest.
  */
 public record SyncReceipt(String idempotencyKey, String batchHash, SyncResult result, boolean replayed,
                           Instant recordedAt) {

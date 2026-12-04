@@ -43,6 +43,9 @@ public final class ScheduleReferralOnSlotBooked implements EventConsumer<SlotBoo
         return SlotBooked.class;
     }
 
+    /**
+     * Inbox + cambio del agregado en la misma transacción (Idempotent Consumer).
+     */
     @Override
     public void consume(UUID eventId, SlotBooked event) {
         unitOfWork.run(() -> {

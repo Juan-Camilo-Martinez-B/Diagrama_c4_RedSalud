@@ -5,6 +5,9 @@ import com.redsaludandina.shared.application.ResourceNotFoundException;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.Require;
 
+/**
+ * Lee la respuesta R guardada en el recibo de la Idempotency-Key (JpaSyncReceiptReadModel).
+ */
 public final class GetSyncResultHandler implements QueryHandler<GetSyncResultQuery, SyncResultView> {
 
     private final SyncReceiptReadModel readModel;

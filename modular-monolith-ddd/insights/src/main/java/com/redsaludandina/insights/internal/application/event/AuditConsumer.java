@@ -11,6 +11,10 @@ import java.util.function.BiFunction;
 /**
  * Consumidor de auditoría: convierte un evento en un registro inmutable de la evidencia. Es
  * idempotente por sí mismo (el id del registro es el id del evento), así que no necesita inbox.
+ *
+ * Genérico: se registran tres instancias en InsightsConfiguration (ClinicalRead, ClinicalValueDiscarded y
+ * AccessDenied), cada una con su función de conversión AccessRecord::of. Escribe en AccessLogWriter
+ * (JpaAccessLogWriter o S3ObjectLockAccessLog).
  */
 public final class AuditConsumer<E extends DomainEvent> implements EventConsumer<E> {
 

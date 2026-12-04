@@ -34,6 +34,9 @@ public final class SqsPharmacyGateway implements PharmacyGateway {
         this.json = json;
     }
 
+    /**
+     * Arma el mensaje JSON y lo envía con grupo y deduplicación = id de receta (un solo despacho).
+     */
     @Override
     public void send(Prescription prescription) {
         DigitalSignature signature = prescription.signature()

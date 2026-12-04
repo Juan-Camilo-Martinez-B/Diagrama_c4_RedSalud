@@ -8,7 +8,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lado de lectura de Agenda: solo GET, sin efectos. */
+/**
+ * Lado de lectura de Agenda: solo GET, sin efectos.
+ *
+ * CQRS lado consulta: ListAvailableSlotsHandler → JpaSlotReadModel → proyección JPQL a AvailableSlotView.
+ */
 @RestController
 public class SchedulingQueryController {
 

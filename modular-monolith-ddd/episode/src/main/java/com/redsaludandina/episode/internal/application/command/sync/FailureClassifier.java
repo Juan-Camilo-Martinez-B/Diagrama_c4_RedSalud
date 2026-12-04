@@ -10,6 +10,10 @@ import java.util.function.BiFunction;
 /**
  * Traduce por qué falló un cambio en su resultado. Es una tabla ordenada (de lo más específico a lo
  * más general) en vez de una cadena de {@code catch}: agregar un caso es agregar una fila.
+ *
+ * Lo invoca SyncBatchProcessor.apply. Mapa: DuplicateRecordException → ALREADY_APPLIED;
+ * BusinessRuleException → REJECTED con su código; ResourceNotFoundException → PENDING (UNAVAILABLE);
+ * IllegalArgumentException → REJECTED (INVALID_DATA). Patrón: Chain of Responsibility como tabla.
  */
 final class FailureClassifier {
 

@@ -11,7 +11,11 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Repositorio Spring Data común de las tablas outbox; cada contexto declara el suyo concreto. */
+/**
+ * Repositorio Spring Data común de las tablas outbox; cada contexto declara el suyo concreto.
+ *
+ * {@code #{#entityName}} en la consulta permite reutilizar la misma JPQL para todas las subclases.
+ */
 @NoRepositoryBean
 public interface OutboxRecordRepository<T extends OutboxRecordEntity> extends Repository<T, Long> {
 

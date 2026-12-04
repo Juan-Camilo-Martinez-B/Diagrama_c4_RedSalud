@@ -14,6 +14,10 @@ import java.util.UUID;
 /**
  * Al firmarse una receta, la envía a la farmacia del centro UNA vez: el inbox descarta el evento
  * repetido y la marca de envío evita reenviar aunque llegue con otro id.
+ *
+ * Patrones: Event Consumer + Inbox (idempotencia por eventId) + marca de negocio (sentToPharmacyAt).
+ * Interactúa con InboxPort (prescription.inbox), PrescriptionUpdater y PharmacyGateway
+ * (LocalPharmacyGateway o SqsPharmacyGateway según redsalud.pharmacy.type).
  */
 public final class SendToPharmacyOnPrescriptionSigned implements EventConsumer<PrescriptionSigned> {
 
@@ -44,6 +48,10 @@ public final class SendToPharmacyOnPrescriptionSigned implements EventConsumer<P
         return PrescriptionSigned.class;
     }
 
+    /**
+     * Inbox y cambio de la receta en la MISMA transacción: si el envío falla, todo se deshace y el evento
+     * se reintenta.
+     */
     @Override
     public void consume(UUID eventId, PrescriptionSigned event) {
         unitOfWork.run(() -> {

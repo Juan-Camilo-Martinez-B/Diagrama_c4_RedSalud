@@ -26,22 +26,39 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Piezas comunes a todos los contextos: reloj, unidad de trabajo, serializador, bus y relevo. */
+/**
+ * Piezas comunes a todos los contextos: reloj, unidad de trabajo, serializador, bus y relevo.
+ *
+ * Composition Root común: cada *Application escanea {@code com.redsaludandina.shared}, así que estos beans
+ * existen en los siete servicios. Cada servicio añade los suyos en su *Configuration (handlers, adaptadores
+ * JPA y su OutboxRelay). @EnableScheduling activa ScheduledOutboxRelay, SqsFifoReceiver y los jobs (p. ej.
+ * NightlyMaterializationJob en legacy).
+ */
 @Configuration
 @EnableScheduling
 @EnableConfigurationProperties(EventRoutes.class)
 public class SharedConfiguration {
 
+    /**
+     * Reloj inyectable: dominio y aplicación reciben {@code Clock} en vez de llamar a Instant.now(), lo que
+     * hace las pruebas deterministas (Clock.fixed).
+     */
     @Bean
     Clock clock(@Value("${redsalud.time-zone:UTC}") String zone) {
         return Clock.system(ZoneId.of(zone));
     }
 
+    /**
+     * Adaptador del puerto UnitOfWork sobre la transacción JPA de Spring.
+     */
     @Bean
     UnitOfWork unitOfWork(PlatformTransactionManager transactions) {
         return new SpringUnitOfWork(new TransactionTemplate(transactions));
     }
 
+    /**
+     * Registra solo los eventos del lenguaje publicado (lista blanca de tipos deserializables).
+     */
     @Bean
     EventSerializer eventSerializer() {
         return new EventSerializer(JsonMapper.builder().build(), PublishedLanguage.EVENTS);
@@ -57,6 +74,10 @@ public class SharedConfiguration {
         return new RemoteEventPublisher(serializer, routes);
     }
 
+    /**
+     * Bus por defecto (perfil local): proceso + HTTP. Con {@code messaging.type=sqs} no se crea y gana el
+     * @Primary SqsFifoPublisher de AwsConfiguration.
+     */
     @Bean
     @Primary
     @ConditionalOnProperty(name = "redsalud.messaging.type", havingValue = "local", matchIfMissing = true)

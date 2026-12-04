@@ -13,7 +13,12 @@ import com.redsaludandina.shared.event.AccessDenied;
 import java.time.Clock;
 import java.util.List;
 
-/** Evalúa la política de acceso; si niega, registra {@link AccessDenied} en el outbox y falla. */
+/**
+ * Evalúa la política de acceso; si niega, registra {@link AccessDenied} en el outbox y falla.
+ *
+ * Interactúa con: UserRepository (JpaUserRepository → identity.user_account), AccessPolicy (servicio de
+ * dominio), UnitOfWork, OutboxRecorder (identity.outbox) y Clock. Se cablea en IdentityConfiguration.
+ */
 public final class AuthorizeAccessHandler implements CommandHandler<AuthorizeAccessCommand> {
 
     private final UserRepository users;
@@ -31,6 +36,11 @@ public final class AuthorizeAccessHandler implements CommandHandler<AuthorizeAcc
         this.clock = Require.notNull(clock, "clock");
     }
 
+    /**
+     * La transacción ({@code unitOfWork.call}) se CONFIRMA antes de lanzar la excepción: por eso el
+     * AccessDenied queda guardado en el outbox aunque la respuesta sea 403 (auditoría demostrable,
+     * ADR-004).
+     */
     @Override
     public void handle(AuthorizeAccessCommand command) {
         Require.notNull(command, "command");
@@ -40,6 +50,10 @@ public final class AuthorizeAccessHandler implements CommandHandler<AuthorizeAcc
         }
     }
 
+    /**
+     * Arma el recurso, evalúa la política y, si niega, registra el evento AccessDenied (lo consumirá
+     * insights). Corre dentro de la unidad de trabajo.
+     */
     private AccessDecision decide(AuthorizeAccessCommand command) {
         ClinicalResource resource = new ClinicalResource(command.resource(), command.patientId(), command.centerId(),
                 command.specialty());

@@ -9,6 +9,9 @@ import java.time.Instant;
 /**
  * Last-writer-wins dejó un valor clínico fuera del estado vigente. Lleva AMBOS valores para que la
  * auditoría los registre: «no se descarta nada» (Caso §4).
+ *
+ * Publica: episode (Episode.resolve, cuando LastWriterWins.isConflict()). Consume: insights (AuditConsumer
+ * lo guarda como CONFLICT con ambos valores). ADR-003 y ADR-004.
  */
 public record ClinicalValueDiscarded(
         ClinicalId episodeId,

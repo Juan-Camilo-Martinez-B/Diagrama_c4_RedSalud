@@ -12,6 +12,11 @@ import java.util.function.Consumer;
 /**
  * Plantilla común de los comandos que modifican un episodio: en UNA transacción carga el agregado,
  * aplica el cambio, lo guarda y pasa sus eventos al outbox.
+ *
+ * Patrón: Template Method funcional (el paso variable llega como Consumer<Episode>). Lo usan
+ * RecordCareHandler, AttachFileHandler, CloseTeleconsultationHandler, RecordEpisodeReadHandler y
+ * AuthorizeEpisodeAccessHandler. Interactúa con EpisodeRepository (JpaEpisodeRepository), UnitOfWork y
+ * OutboxRecorder (episode.outbox).
  */
 public final class EpisodeUpdater {
 
@@ -25,6 +30,9 @@ public final class EpisodeUpdater {
         this.outbox = Require.notNull(outbox, "outbox");
     }
 
+    /**
+     * Cargar → cambiar → guardar → eventos al outbox, todo atómico (Transactional Outbox).
+     */
     public void update(ClinicalId episodeId, Consumer<Episode> change) {
         unitOfWork.run(() -> {
             Episode episode = load(episodeId);

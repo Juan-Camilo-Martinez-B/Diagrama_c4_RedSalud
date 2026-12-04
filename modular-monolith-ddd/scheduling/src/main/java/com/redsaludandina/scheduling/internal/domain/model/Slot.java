@@ -11,6 +11,9 @@ import java.util.Optional;
 /**
  * Cupo de un especialista (raíz de agregado de Agenda). Reglas del caso: sin doble reserva y la
  * reserva se resuelve SOLO en el servidor (nunca offline, Caso §4).
+ *
+ * Interactúa con TimeWindow y Booking (objetos internos del agregado) y emite SlotBooked. Persistido por
+ * JpaSlotRepository/SlotEntity. Probado en SlotTest.
  */
 public final class Slot extends AggregateRoot<ClinicalId> {
 
@@ -51,6 +54,9 @@ public final class Slot extends AggregateRoot<ClinicalId> {
         record(new SlotBooked(id, bookingId, booking.patientId(), booking.centerId(), specialistId, window.start(), now));
     }
 
+    /**
+     * Invariante "sin doble reserva": solo se acepta el reintento de la misma reserva (mismo bookingId).
+     */
     private void rejectUnlessSameBooking(ClinicalId bookingId) {
         if (!booking.id().equals(bookingId)) {
             throw new BusinessRuleException(SLOT_ALREADY_BOOKED,

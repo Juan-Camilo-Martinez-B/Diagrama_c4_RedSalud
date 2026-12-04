@@ -5,6 +5,10 @@ import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.Require;
 import java.util.List;
 
+/**
+ * Consulta pura de la evidencia de un recurso (ADR-004): lee de AccessLogReader (JPA en local o
+ * S3ObjectLockAccessLog en aws) y devuelve lecturas, denegaciones y conflictos en orden cronológico.
+ */
 public final class WhoAccessedHandler implements QueryHandler<WhoAccessedQuery, List<AccessLogLine>> {
 
     private final AccessLogReader accessLog;

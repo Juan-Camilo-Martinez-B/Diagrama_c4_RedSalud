@@ -8,6 +8,9 @@ import java.time.Instant;
 /**
  * Agenda reservó un cupo. Interconsulta lo usa para pasar a «agendada» y la analítica para medir el
  * tiempo de espera ({@code slotStart - occurredAt}).
+ *
+ * Publica: scheduling (Slot.book vía BookSlotHandler). Consume: referral (ScheduleReferralOnSlotBooked) e
+ * insights (IndicatorProjection, tiempo de espera).
  */
 public record SlotBooked(
         ClinicalId slotId,

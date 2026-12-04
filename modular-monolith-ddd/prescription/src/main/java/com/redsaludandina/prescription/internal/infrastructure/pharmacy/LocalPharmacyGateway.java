@@ -6,7 +6,11 @@ import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Farmacia simulada (perfil local): deja constancia del envío en una tabla. */
+/**
+ * Farmacia simulada (perfil local): deja constancia del envío en una tabla.
+ *
+ * Idempotente por PK (prescription_id) en prescription.pharmacy_dispatch.
+ */
 public final class LocalPharmacyGateway implements PharmacyGateway {
 
     private static final Logger LOG = LoggerFactory.getLogger(LocalPharmacyGateway.class);

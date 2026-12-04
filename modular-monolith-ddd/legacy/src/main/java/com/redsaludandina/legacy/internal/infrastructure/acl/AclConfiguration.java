@@ -35,6 +35,14 @@ import tools.jackson.databind.json.JsonMapper;
  * Cableado de la capa anticorrupción. Hacia afuera solo publica PUERTOS del núcleo
  * ({@link LegacyHistorySource} y el modelo de lectura); sus clientes, su modelo y su traductor no
  * salen de aquí.
+ *
+ * Composición de la ACL (de afuera hacia adentro):
+ * - LegacyDbClient: Hikari en modo SOLO LECTURA, pool de 5, timeout de 6 s.
+ * - LegacyHistoryAdapter + CanonicalTranslator: consulta y traducción al modelo canónico.
+ * - ResilientLegacyHistorySource: circuit breaker alrededor del adaptador (Decorator).
+ * - TwoLevelHistoryCache: Caffeine local + SharedHistoryCache (ElastiCache en AWS).
+ * - Caching*ReadModel*: Decorators que añaden caché a los adaptadores JPA del modelo de lectura.
+ * - NightlyJobSchedule: job nocturno por SOAP, deshabilitado hasta que exista el WSDL.
  */
 @Configuration
 public class AclConfiguration {
@@ -110,6 +118,10 @@ public class AclConfiguration {
             this.jobFactory = jobFactory;
         }
 
+        /**
+         * Cron configurable (redsalud.legacy.job.cron, 02:00 por defecto). No hace nada si el job está
+         * deshabilitado o si no hay un bean LegacySoapClient.
+         */
         @Scheduled(cron = "${redsalud.legacy.job.cron:0 0 2 * * *}")
         public void run() {
             LegacySoapClient client = soap.getIfAvailable();

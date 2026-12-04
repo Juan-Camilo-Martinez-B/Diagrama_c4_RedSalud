@@ -9,7 +9,12 @@ import com.redsaludandina.shared.domain.ClinicalId;
 import com.redsaludandina.shared.domain.Require;
 import java.util.function.Consumer;
 
-/** Plantilla de los comandos que modifican una receta: cargar, cambiar, guardar y outbox en UNA transacción. */
+/**
+ * Plantilla de los comandos que modifican una receta: cargar, cambiar, guardar y outbox en UNA transacción.
+ *
+ * Mismo patrón que EpisodeUpdater (Template Method funcional). Lo usan AddMedicationHandler,
+ * SignPrescriptionHandler y SendToPharmacyOnPrescriptionSigned.
+ */
 public final class PrescriptionUpdater {
 
     private final PrescriptionRepository prescriptions;

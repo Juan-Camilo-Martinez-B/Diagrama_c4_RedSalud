@@ -9,7 +9,13 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.data.domain.Limit;
 
-/** Outbox de un contexto sobre Spring Data JPA. */
+/**
+ * Outbox de un contexto sobre Spring Data JPA.
+ *
+ * Adaptador del puerto OutboxPort. Lo instancia cada *Configuration con su repositorio concreto (p. ej.
+ * EpisodeOutboxRepository) y {@code EpisodeOutboxRecord::new}. Guarda el evento como JSON mediante
+ * EventSerializer.
+ */
 public final class JpaOutbox<T extends OutboxRecordEntity> implements OutboxPort {
 
     private final OutboxRecordRepository<T> repository;

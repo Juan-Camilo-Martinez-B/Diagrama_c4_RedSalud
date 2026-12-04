@@ -31,6 +31,9 @@ public record AccessRecord(UUID id, AccessType type, String userId, String resou
                 read.occurredAt(), "");
     }
 
+    /**
+     * Conflicto LWW: el detalle guarda el valor conservado y el descartado con sus sellos de centro.
+     */
     public static AccessRecord of(UUID eventId, ClinicalValueDiscarded discarded) {
         String detail = "field=" + discarded.field()
                 + "; kept=\"" + discarded.keptValue() + "\" (" + discarded.keptStamp() + ")"

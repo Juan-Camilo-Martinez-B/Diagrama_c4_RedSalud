@@ -28,6 +28,10 @@ public final class LegacyDbClient {
         this.jdbc = JdbcClient.create(template);
     }
 
+    /**
+     * Lee HC_PACIENTE, HC_ATENCION y HC_DOCUMENTO (esquema del legado; datos de ejemplo en
+     * legacy/legacy-local.sql). Consultas parametrizadas (sin SQL injection).
+     */
     public Optional<LegacyHistory> fetch(String codPaciente) {
         return jdbc.sql("SELECT COD_PACIENTE FROM HC_PACIENTE WHERE COD_PACIENTE = :cod")
                 .param("cod", codPaciente)

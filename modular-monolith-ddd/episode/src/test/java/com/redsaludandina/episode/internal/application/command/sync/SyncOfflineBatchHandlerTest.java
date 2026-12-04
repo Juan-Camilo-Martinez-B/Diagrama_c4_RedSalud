@@ -24,7 +24,14 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Secuencia de idempotencia por lote del caso, sin base de datos. */
+/**
+ * Secuencia de idempotencia por lote del caso, sin base de datos.
+ *
+ * Prueba del caso de uso completo con dobles en memoria (repositorio de recibos en un Map, DirectUnitOfWork
+ * y handlers que registran lo aplicado). Cubre: orden por agregado, REQUIRES_SERVER, repetición sin
+ * reaplicar, mismo lote en otro orden, recibo que sobrevive a otra instancia del handler, 422 por clave
+ * reutilizada, carrera con otra entrega y reproceso de pendientes.
+ */
 class SyncOfflineBatchHandlerTest {
 
     private static final Instant STAMP = Instant.parse("2026-03-01T08:00:00Z");

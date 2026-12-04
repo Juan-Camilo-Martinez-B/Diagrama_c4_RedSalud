@@ -16,7 +16,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lado de escritura del episodio en línea: cada endpoint despacha un comando y responde 204. */
+/**
+ * Lado de escritura del episodio en línea: cada endpoint despacha un comando y responde 204.
+ *
+ * CQRS lado comando. Los handlers se inyectan por su interfaz genérica CommandHandler<...> (los crea
+ * EpisodeConfiguration). La API solo conoce la capa de aplicación; ArchUnit le prohíbe ver dominio o
+ * infraestructura. Los ids (ULID) los genera el cliente.
+ */
 @RestController
 @RequestMapping("/episodes")
 public class EpisodeCommandController {
@@ -45,6 +51,9 @@ public class EpisodeCommandController {
     record AttachFileRequest(String attachmentId, String type, String storageKey, String sha256) {
     }
 
+    /**
+     * POST /episodes → OpenEpisodeHandler (idempotente por ULID).
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void open(@RequestBody OpenEpisodeRequest request) {
@@ -52,6 +61,9 @@ public class EpisodeCommandController {
                 ClinicalId.ofNullable(request.slotId()), request.centerId()));
     }
 
+    /**
+     * PUT /episodes/{id}/care/{field} → RecordCareHandler (last-writer-wins por sello de centro).
+     */
     @PutMapping("/{episodeId}/care/{field}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void recordCare(@PathVariable String episodeId, @PathVariable String field, @RequestBody RecordCareRequest request) {
@@ -59,6 +71,9 @@ public class EpisodeCommandController {
                 request.stampedAt()));
     }
 
+    /**
+     * POST /episodes/{id}/attachments → AttachFileHandler (el archivo ya está en S3; aquí solo se asocia).
+     */
     @PostMapping("/{episodeId}/attachments")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void attach(@PathVariable String episodeId, @RequestBody AttachFileRequest request) {
@@ -66,6 +81,9 @@ public class EpisodeCommandController {
                 request.type(), request.storageKey(), request.sha256()));
     }
 
+    /**
+     * POST /episodes/{id}/closure → CloseTeleconsultationHandler → evento PatientAttended.
+     */
     @PostMapping("/{episodeId}/closure")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void close(@PathVariable String episodeId) {

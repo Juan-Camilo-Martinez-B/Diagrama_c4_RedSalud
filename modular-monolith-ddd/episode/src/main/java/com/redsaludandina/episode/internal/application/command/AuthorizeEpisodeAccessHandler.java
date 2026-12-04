@@ -20,6 +20,10 @@ public final class AuthorizeEpisodeAccessHandler implements CommandHandler<Autho
         this.accessChecker = Require.notNull(accessChecker, "accessChecker");
     }
 
+    /**
+     * Lee el episodio (para conocer paciente y centro) y pregunta a identity. Un 403 se convierte en
+     * ForbiddenAccessException y corta el flujo antes de cualquier lectura.
+     */
     @Override
     public void handle(AuthorizeEpisodeAccessCommand command) {
         Episode episode = updater.read(command.episodeId());

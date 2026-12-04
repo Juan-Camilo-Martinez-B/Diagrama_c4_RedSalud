@@ -6,7 +6,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/** Repositorio Spring Data del lado de LECTURA de Receta: proyecta directo al DTO. */
+/**
+ * Repositorio Spring Data del lado de LECTURA de Receta: proyecta directo al DTO.
+ *
+ * CQRS: proyección "select new ...PrescriptionView(...)" sin cargar el agregado ni los medicamentos.
+ */
 public interface PrescriptionQueryRepository extends Repository<PrescriptionEntity, String> {
 
     @Query("select new com.redsaludandina.prescription.internal.application.query.PrescriptionView("

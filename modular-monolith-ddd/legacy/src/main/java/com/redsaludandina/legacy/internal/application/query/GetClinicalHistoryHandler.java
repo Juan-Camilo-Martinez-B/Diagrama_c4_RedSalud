@@ -6,6 +6,10 @@ import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.Require;
 import java.time.Clock;
 
+/**
+ * Consulta pura sobre el modelo de lectura (con caché de dos niveles); calcula si la copia sigue vigente
+ * respecto al reloj actual (view.evaluatedAt).
+ */
 public final class GetClinicalHistoryHandler implements QueryHandler<GetClinicalHistoryQuery, ClinicalHistoryView> {
 
     private final HistoryReadModelReader readModel;

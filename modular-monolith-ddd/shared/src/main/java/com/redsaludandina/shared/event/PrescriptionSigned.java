@@ -5,7 +5,12 @@ import com.redsaludandina.shared.domain.DomainEvent;
 import com.redsaludandina.shared.domain.Require;
 import java.time.Instant;
 
-/** Una receta quedó firmada e inmutable; a partir de aquí se envía a la farmacia del centro. */
+/**
+ * Una receta quedó firmada e inmutable; a partir de aquí se envía a la farmacia del centro.
+ *
+ * Publica: prescription (Prescription.sign). Consume: el mismo servicio prescription
+ * (SendToPharmacyOnPrescriptionSigned → PharmacyGateway local o SQS).
+ */
 public record PrescriptionSigned(
         ClinicalId prescriptionId,
         ClinicalId episodeId,

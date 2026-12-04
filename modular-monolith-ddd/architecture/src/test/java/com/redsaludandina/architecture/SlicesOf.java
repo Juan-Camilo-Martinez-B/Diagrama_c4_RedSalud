@@ -4,7 +4,11 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import java.util.List;
 
-/** Predicados de ArchUnit sobre los paquetes de cada servicio. */
+/**
+ * Predicados de ArchUnit sobre los paquetes de cada servicio.
+ *
+ * Lo usa CqrsAndHexagonalTest#servicesOnlyMeetThroughThePublishedContract.
+ */
 final class SlicesOf {
 
     private static final String BASE = "com.redsaludandina.";

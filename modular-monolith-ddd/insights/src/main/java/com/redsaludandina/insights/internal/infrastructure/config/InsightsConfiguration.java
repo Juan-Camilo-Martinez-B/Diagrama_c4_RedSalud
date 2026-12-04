@@ -39,7 +39,12 @@ import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.services.s3.S3Client;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Cableado de Analítica y evidencia (auditoría de accesos + analítica de uso). */
+/**
+ * Cableado de Analítica y evidencia (auditoría de accesos + analítica de uso).
+ *
+ * Composition Root de insights: evidencia de accesos (local JPA o S3 Object Lock), tres AuditConsumer,
+ * cuatro IndicatorProjection con su JpaInbox (insights.inbox) y las consultas.
+ */
 @Configuration
 public class InsightsConfiguration {
 

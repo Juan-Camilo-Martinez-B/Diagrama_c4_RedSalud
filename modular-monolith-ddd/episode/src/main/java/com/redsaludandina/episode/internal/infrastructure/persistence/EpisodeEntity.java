@@ -28,6 +28,10 @@ import java.util.Set;
 /**
  * Fila JPA del episodio. {@link Version} detecta dos sincronizaciones que modifican el mismo episodio
  * a la vez: la segunda falla y su cambio queda pendiente para reintentar.
+ *
+ * Patrón: Data Mapper + bloqueo OPTIMISTA (@Version). Tablas: episode.episode, episode.care_value y
+ * episode.attachment (V1__schema.sql). La usan JpaEpisodeRepository (escritura, copyFrom/toDomain) y
+ * EpisodeQueryRepository (lectura). Contraste: scheduling usa bloqueo PESIMISTA para los cupos.
  */
 @Entity
 @Table(schema = "episode", name = "episode")
@@ -70,6 +74,9 @@ public class EpisodeEntity {
         this.id = id;
     }
 
+    /**
+     * Copia el estado del agregado sobre la entidad ya gestionada por JPA (actualiza solo lo que cambió).
+     */
     void copyFrom(Episode episode) {
         patientId = episode.patientId();
         slotId = episode.slotId().map(ClinicalId::value).orElse(null);

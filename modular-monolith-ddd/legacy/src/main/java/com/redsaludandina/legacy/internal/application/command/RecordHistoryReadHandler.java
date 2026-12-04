@@ -26,6 +26,10 @@ public final class RecordHistoryReadHandler implements CommandHandler<RecordHist
         this.clock = Require.notNull(clock, "clock");
     }
 
+    /**
+     * Primero autoriza contra identity (si niega, se corta aquí con 403); después registra ClinicalRead en
+     * legacy.outbox con el recurso "history/{patientId}".
+     */
     @Override
     public void handle(RecordHistoryReadCommand command) {
         String reason = Require.text(command.reason(), "motivo de la lectura");

@@ -5,7 +5,11 @@ import com.redsaludandina.shared.domain.DomainEvent;
 import com.redsaludandina.shared.domain.Require;
 import java.time.Instant;
 
-/** Una interconsulta llegó a «cerrada». La analítica lo usa para la tasa de cierre. */
+/**
+ * Una interconsulta llegó a «cerrada». La analítica lo usa para la tasa de cierre.
+ *
+ * Publica: referral (Referral.close). Consume: insights (IndicatorProjection, tasa de cierre).
+ */
 public record ReferralClosed(
         ClinicalId referralId,
         String centerId,

@@ -8,7 +8,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lado de lectura de Interconsulta: las alertas pendientes del centro. */
+/**
+ * Lado de lectura de Interconsulta: las alertas pendientes del centro.
+ *
+ * GET /referrals/alerts?centerId=... → ListPendingAlertsHandler → JpaReferralReadModel.
+ */
 @RestController
 public class ReferralQueryController {
 

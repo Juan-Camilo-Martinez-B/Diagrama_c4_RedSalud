@@ -7,7 +7,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Convierte los eventos del lenguaje publicado a JSON y de vuelta, por su nombre de tipo. */
+/**
+ * Convierte los eventos del lenguaje publicado a JSON y de vuelta, por su nombre de tipo.
+ *
+ * Lo usan JpaOutbox (guardar/leer el payload), RemoteEventPublisher, EventInboxController, SqsFifoPublisher
+ * y SqsFifoReceiver. El nombre simple de la clase es el "type" que viaja por la red.
+ */
 public final class EventSerializer {
 
     private final JsonMapper json;
@@ -31,6 +36,10 @@ public final class EventSerializer {
         return json.writeValueAsString(event);
     }
 
+    /**
+     * Reconstruye el evento a partir del nombre y del JSON. Un tipo desconocido es un error (no se
+     * deserializan clases arbitrarias: defensa ante deserialización insegura).
+     */
     public DomainEvent fromJson(String type, String content) {
         Class<? extends DomainEvent> eventClass = types.get(type);
         if (eventClass == null) {

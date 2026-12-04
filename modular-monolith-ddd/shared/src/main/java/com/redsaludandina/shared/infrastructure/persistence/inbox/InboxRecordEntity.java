@@ -9,6 +9,9 @@ import java.util.UUID;
 /**
  * Fila del inbox: «este consumidor ya procesó este evento». Cada contexto consumidor la mapea a SU
  * esquema con una subclase vacía.
+ *
+ * Subclases: ReferralInboxRecord, PrescriptionInboxRecord, InsightsInboxRecord. La PK compuesta como texto
+ * "consumidor|eventId" es lo que hace imposible procesar dos veces el mismo evento.
  */
 @MappedSuperclass
 public abstract class InboxRecordEntity {

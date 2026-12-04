@@ -33,6 +33,10 @@ public final class CanonicalTranslator {
         return patientId;
     }
 
+    /**
+     * Corazón de la ACL: LegacyHistory (modelo ajeno) → ClinicalHistory (modelo canónico). Probado en
+     * CanonicalTranslatorTest. Lo usan LegacyHistoryAdapter y NightlyMaterializationJob.
+     */
     public ClinicalHistory translate(LegacyHistory legacy, FreshnessMark freshness) {
         return new ClinicalHistory(legacy.codPaciente().strip(),
                 legacy.attentions().stream().map(CanonicalTranslator::episode).toList(),
@@ -56,6 +60,9 @@ public final class CanonicalTranslator {
         return DOCUMENT_TYPES.getOrDefault(clean, "Otro (" + clean + ")");
     }
 
+    /**
+     * Fechas del legado en formato yyyyMMdd; una fecha inválida se reporta (no se inventa).
+     */
     private static LocalDate date(String yyyymmdd) {
         try {
             return LocalDate.parse(yyyymmdd.strip(), DateTimeFormatter.BASIC_ISO_DATE);

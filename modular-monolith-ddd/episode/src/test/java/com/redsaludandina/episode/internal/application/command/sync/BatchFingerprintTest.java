@@ -6,7 +6,12 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** La huella sale del toString del dominio y no cambia con el orden ni con la instancia. */
+/**
+ * La huella sale del toString del dominio y no cambia con el orden ni con la instancia.
+ *
+ * Pruebas del HASH del lote: mismo contenido en otro orden = misma huella; un valor distinto = otra huella;
+ * y el formato del toString canónico como contrato.
+ */
 class BatchFingerprintTest {
 
     private static final Instant STAMP = Instant.parse("2026-03-01T08:00:00Z");

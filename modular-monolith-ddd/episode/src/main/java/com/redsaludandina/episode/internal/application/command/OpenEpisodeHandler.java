@@ -17,6 +17,10 @@ public final class OpenEpisodeHandler implements CommandHandler<OpenEpisodeComma
         this.unitOfWork = Require.notNull(unitOfWork, "unitOfWork");
     }
 
+    /**
+     * Si el ULID ya existe no hace nada. Si dos reintentos compiten, la PK rechaza el segundo
+     * (DuplicateRecordException → ALREADY_APPLIED en el lote offline).
+     */
     @Override
     public void handle(OpenEpisodeCommand command) {
         Episode episode = Episode.open(command.episodeId(), command.patientId(), command.slotId(), command.centerId());

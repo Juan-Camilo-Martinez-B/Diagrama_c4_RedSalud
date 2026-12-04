@@ -6,6 +6,10 @@ import com.redsaludandina.shared.application.ResourceNotFoundException;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.Require;
 
+/**
+ * Consulta pura: busca la clave S3 del adjunto en el modelo de lectura y firma una URL de descarga. La
+ * auditoría ya la hizo RecordEpisodeReadHandler.
+ */
 public final class GetAttachmentDownloadLinkHandler implements QueryHandler<GetAttachmentDownloadLinkQuery, DownloadLink> {
 
     private final EpisodeReadModel readModel;

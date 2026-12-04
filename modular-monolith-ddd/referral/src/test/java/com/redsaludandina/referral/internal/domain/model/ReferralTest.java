@@ -11,6 +11,10 @@ import com.redsaludandina.shared.event.ReferralRequested;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas unitarias de la máquina de estados de Referral: transiciones válidas e inválidas, idempotencia de
+ * los hechos repetidos y alertas pendientes por estado.
+ */
 class ReferralTest {
 
     private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");

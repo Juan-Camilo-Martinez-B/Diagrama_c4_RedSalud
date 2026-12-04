@@ -16,6 +16,10 @@ import java.time.Instant;
  */
 public sealed interface OfflineChange {
 
+    /**
+     * Aplica el cambio reutilizando el CommandHandler en línea correspondiente (patrón Command/Visitor
+     * simplificado mediante sealed interface).
+     */
     void applyTo(OfflineChangeTarget target, String centerId);
 
     record OpenEpisode(String episodeId, String patientId, String slotId) implements OfflineChange {
@@ -97,6 +101,9 @@ public sealed interface OfflineChange {
         }
     }
 
+    /**
+     * REQUIRES_SERVER: cupos (lock pesimista en scheduling) y firmas de receta no admiten fusión offline.
+     */
     private static BusinessRuleException requiresServer() {
         return new BusinessRuleException(ItemResult.REQUIRES_SERVER,
                 "Cupos y recetas firmadas no se resuelven en el borde: reintente contra el servidor");

@@ -9,6 +9,9 @@ import java.time.Instant;
  * Episodio clínico terminó la teleconsulta. Interconsulta lo usa para pasar a «atendida» y la
  * analítica para contar teleconsultas por centro. {@code slotId} es nulo si la atención no vino de un
  * cupo de la agenda.
+ *
+ * Publica: episode (Episode.markAttended, vía CloseTeleconsultationHandler o lote offline). Consume:
+ * referral (RecordAttentionOnPatientAttended) e insights (IndicatorProjection).
  */
 public record PatientAttended(
         ClinicalId episodeId,

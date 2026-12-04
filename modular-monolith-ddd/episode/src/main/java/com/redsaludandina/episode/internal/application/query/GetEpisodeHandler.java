@@ -5,6 +5,9 @@ import com.redsaludandina.shared.application.ResourceNotFoundException;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.Require;
 
+/**
+ * Consulta pura sobre EpisodeReadModel → EpisodeView (DTO), nunca el agregado.
+ */
 public final class GetEpisodeHandler implements QueryHandler<GetEpisodeQuery, EpisodeView> {
 
     private final EpisodeReadModel readModel;

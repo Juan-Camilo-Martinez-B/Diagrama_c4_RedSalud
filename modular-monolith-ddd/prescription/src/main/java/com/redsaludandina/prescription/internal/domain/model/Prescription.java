@@ -14,6 +14,9 @@ import java.util.Optional;
 /**
  * Receta electrónica (raíz de agregado). Reglas del caso: una vez firmada es inmutable, se firma
  * SOLO en el servidor (nunca offline) y se envía a la farmacia del centro una sola vez.
+ *
+ * Interactúa con Medication y DigitalSignature, y emite PrescriptionSigned. Persistido por
+ * JpaPrescriptionRepository/PrescriptionEntity. Probado en PrescriptionTest.
  */
 public final class Prescription extends AggregateRoot<ClinicalId> {
 
@@ -49,6 +52,9 @@ public final class Prescription extends AggregateRoot<ClinicalId> {
         return new Prescription(id, episodeId, prescriberId, medications, signature, sentToPharmacyAt);
     }
 
+    /**
+     * Solo en borrador: una receta firmada es inmutable (PRESCRIPTION_SIGNED_IMMUTABLE).
+     */
     public void addMedication(Medication medication) {
         Require.notNull(medication, "medication");
         if (signature != null) {
@@ -75,6 +81,9 @@ public final class Prescription extends AggregateRoot<ClinicalId> {
         }
     }
 
+    /**
+     * Precondiciones de la firma: al menos un medicamento y firmante = prescriptor.
+     */
     private void requireSignable(DigitalSignature newSignature) {
         if (medications.isEmpty()) {
             throw new BusinessRuleException(WITHOUT_MEDICATIONS, "La receta " + id + " no tiene medicamentos y no se puede firmar");

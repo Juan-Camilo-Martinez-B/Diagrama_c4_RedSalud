@@ -9,6 +9,10 @@ import com.redsaludandina.shared.event.SlotBooked;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Pruebas unitarias del agregado Slot: reserva, idempotencia de la misma reserva, rechazo de doble reserva
+ * y de cupos ya iniciados, y emisión de SlotBooked.
+ */
 class SlotTest {
 
     private static final Instant NOW = Instant.parse("2026-03-01T10:00:00Z");

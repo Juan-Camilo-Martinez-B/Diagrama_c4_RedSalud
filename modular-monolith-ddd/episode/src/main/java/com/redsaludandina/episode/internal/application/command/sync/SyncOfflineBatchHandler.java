@@ -19,6 +19,10 @@ import java.util.Optional;
  *   <li>Si existe con R definitiva, solo marca el envío como repetición: no aplica nada.</li>
  *   <li>Si no, aplica los cambios y guarda el recibo con la huella del lote y R.</li>
  * </ol>
+ *
+ * Interactúa con: BatchFingerprint (SHA-256), SyncReceiptRepository (JpaSyncReceiptRepository →
+ * episode.sync_receipt), SyncBatchProcessor (aplica los cambios), UnitOfWork y Clock. Probado en
+ * SyncOfflineBatchHandlerTest. Patrón: Idempotency Key con recibo persistente (sobrevive reinicios).
  */
 public final class SyncOfflineBatchHandler implements CommandHandler<SyncOfflineBatchCommand> {
 
@@ -35,6 +39,10 @@ public final class SyncOfflineBatchHandler implements CommandHandler<SyncOffline
         this.clock = Require.notNull(clock, "clock");
     }
 
+    /**
+     * 1) validar clave y calcular huella; 2) si hay recibo con otra huella → 422; 3) si hay recibo
+     * definitivo → guardar como repetición y salir; 4) si no, procesar y guardar el recibo nuevo.
+     */
     @Override
     public void handle(SyncOfflineBatchCommand command) {
         String key = SyncReceipt.validKey(command.idempotencyKey());

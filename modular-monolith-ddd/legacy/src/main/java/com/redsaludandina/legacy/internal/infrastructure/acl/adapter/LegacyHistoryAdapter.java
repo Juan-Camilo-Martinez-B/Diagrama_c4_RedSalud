@@ -24,6 +24,10 @@ public final class LegacyHistoryAdapter implements LegacyHistorySource {
         this.translator = translator;
     }
 
+    /**
+     * Traduce el id → código del legado, consulta y traduce el resultado. DataAccessException (incluido el
+     * timeout de 6 s) → LegacyUnavailableException.
+     */
     @Override
     public Optional<ClinicalHistory> fetch(String patientId, FreshnessMark freshness) {
         try {

@@ -4,7 +4,12 @@ import com.redsaludandina.shared.domain.DomainEvent;
 import com.redsaludandina.shared.domain.Require;
 import java.time.Instant;
 
-/** La política de acceso negó a un usuario un recurso clínico; la auditoría guarda el intento. */
+/**
+ * La política de acceso negó a un usuario un recurso clínico; la auditoría guarda el intento.
+ *
+ * Publica: identity (AuthorizeAccessHandler, en su propia transacción antes de responder 403). Consume:
+ * insights → AuditConsumer → AccessLogWriter (tabla append-only o S3 Object Lock). ADR-004.
+ */
 public record AccessDenied(
         String userId,
         String resource,

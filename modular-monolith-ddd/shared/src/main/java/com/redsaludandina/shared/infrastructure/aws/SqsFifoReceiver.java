@@ -22,6 +22,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Dentro de un mismo lote recibido no procesa los siguientes mensajes del grupo que falló: así
  *       se conserva el orden por agregado.</li>
  * </ul>
+ *
+ * Interactúa con: SqsClient (long polling), EventSerializer (JSON → DomainEvent) e InProcessEventBus
+ * (entrega a los EventConsumer del servicio, que deduplican con su Inbox).
  */
 public class SqsFifoReceiver {
 
@@ -68,6 +71,10 @@ public class SqsFifoReceiver {
                 .messageSystemAttributeNames(MessageSystemAttributeName.MESSAGE_GROUP_ID)).messages();
     }
 
+    /**
+     * Entrega un mensaje; si falla, marca su grupo como detenido para no procesar mensajes posteriores del
+     * mismo agregado en este lote (conserva el orden FIFO).
+     */
     private boolean process(Message message, Set<String> stoppedGroups) {
         String group = message.attributes().getOrDefault(MessageSystemAttributeName.MESSAGE_GROUP_ID, message.messageId());
         if (stoppedGroups.contains(group)) {
