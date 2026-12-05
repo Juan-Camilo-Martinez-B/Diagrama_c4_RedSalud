@@ -1,5 +1,16 @@
 # Despliegue de RedSalud Andina en AWS ECS (Fargate) detrás de un ALB
 
+> **Lo que está desplegado hoy (cuenta DIPLOMADO_1).** La VPC de la organización solo tiene subredes
+> públicas (sin NAT), así que se usó la variante "subred pública cerrada por grupo de seguridad": la tarea
+> tiene IP pública solo para descargar la imagen, y su grupo de seguridad `monolito-ecs` únicamente acepta
+> el puerto 8080 desde el grupo del balanceador `monolito-alb`. Recursos: clúster `ClusterMonolito`,
+> servicio `Monolito-service-u80loyl8`, definición de tarea `Monolito` (imagen `redsalud-andina-b:latest`),
+> balanceador `alb-monolito` → grupo de destino `tg-monolito` (tipo IP, 8080, `/actuator/health`).
+>
+> **Para publicar una versión nueva** sigue [PUBLICAR-IMAGEN-ECR.md](PUBLICAR-IMAGEN-ECR.md)
+> (etiquetas `latest` + `X.Y.Z` y "Forzar nueva implementación"). Esta guía queda como referencia para
+> montar el entorno desde cero.
+
 El monolito modular se empaqueta en **un solo JAR de Spring Boot** (`app/target/redsalud-andina.jar`)
 que contiene los siete módulos. Ese JAR va en **una imagen**, que corre en **un contenedor** y escucha
 el puerto `8080`.
@@ -179,16 +190,17 @@ aws ecs create-cluster --cluster-name redsalud-cluster --capacity-providers FARG
 
 ## 8. Definición de tarea
 
-Edita `deploy/ecs/task-definition.json` y reemplaza `<ACCOUNT_ID>` y `<REGION>` (o hazlo con PowerShell):
+`deploy/ecs/task-definition.json` tiene los valores del despliegue actual (cuenta `215152115229`,
+repositorio `redsalud-andina-b`, imagen `:latest`). Si montas otro entorno, cambia la cuenta, el
+repositorio y el rol, y regístrala:
 
 ```powershell
-(Get-Content deploy/ecs/task-definition.json -Raw).Replace("<ACCOUNT_ID>", $ACCOUNT).Replace("<REGION>", $REGION) | Out-File -Encoding ascii task-def.json
-aws ecs register-task-definition --cli-input-json file://task-def.json --region $REGION
+aws ecs register-task-definition --cli-input-json file://deploy/ecs/task-definition.json --region $REGION
 ```
 
 Puntos clave de la definición:
 
-- `cpu 1024 / memory 2048`: el monolito usa ~350 MB en reposo; la JVM toma hasta el 75 % de la memoria.
+- `cpu 1024 / memory 3072`: el monolito usa ~350 MB en reposo; la JVM toma hasta el 75 % de la memoria.
 - `portMappings 8080`: el único puerto que ve el ALB.
 - `healthCheck.startPeriod 90`: margen para el arranque (unos 15 s) antes de contar fallos.
 
@@ -239,13 +251,13 @@ Si el target queda `unhealthy`, mira los logs: **CloudWatch → Log groups → /
 
 ## 11. Actualizar y pasar a perfil `aws`
 
-Nueva versión:
+Nueva versión: ver [PUBLICAR-IMAGEN-ECR.md](PUBLICAR-IMAGEN-ECR.md). En resumen, se construye la
+imagen con dos etiquetas (`X.Y.Z` y `latest`), se suben ambas y se fuerza una nueva implementación del
+servicio. La definición de tarea apunta a `:latest`, así que no hace falta crear otra revisión. El
+repositorio de ECR debe tener la mutabilidad de etiquetas en **MUTABLE**.
 
 ```powershell
-$TAG = "1.0.1"; $IMAGE = "$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/${REPO}:$TAG"
-docker build --platform linux/amd64 -t $IMAGE . ; docker push $IMAGE
-# cambia la etiqueta en task-definition.json, registra otra revisión y:
-aws ecs update-service --cluster redsalud-cluster --service redsalud-svc --task-definition redsalud-andina --region $REGION
+aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80loyl8 --force-new-deployment --region $REGION
 ```
 
 ECS hace un *rolling update*: levanta la tarea nueva, espera a que el ALB la vea sana y apaga la vieja.

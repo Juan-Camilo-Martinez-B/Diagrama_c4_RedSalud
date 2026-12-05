@@ -1,26 +1,27 @@
 {
-  "family": "redsalud-andina",
+  "family": "Monolito",
   "requiresCompatibilities": [
     "FARGATE"
   ],
   "networkMode": "awsvpc",
   "cpu": "1024",
-  "memory": "2048",
+  "memory": "3072",
   "runtimePlatform": {
     "cpuArchitecture": "X86_64",
     "operatingSystemFamily": "LINUX"
   },
-  "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/ecsTaskExecutionRole",
+  "executionRoleArn": "arn:aws:iam::215152115229:role/service-role/ecsTaskExecutionRole",
   "containerDefinitions": [
     {
-      "name": "redsalud-andina",
-      "image": "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/redsalud-andina:1.0.0",
+      "name": "Monolito",
+      "image": "215152115229.dkr.ecr.us-east-1.amazonaws.com/redsalud-andina-b:latest",
       "essential": true,
       "portMappings": [
         {
           "containerPort": 8080,
           "protocol": "tcp",
-          "name": "http"
+          "name": "monolito-8080-tcp",
+          "appProtocol": "http"
         }
       ],
       "environment": [
@@ -43,9 +44,9 @@
       "logConfiguration": {
         "logDriver": "awslogs",
         "options": {
-          "awslogs-group": "/ecs/redsalud-andina",
-          "awslogs-region": "<REGION>",
-          "awslogs-stream-prefix": "app"
+          "awslogs-group": "/ecs/Monolito",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
         }
       }
     }

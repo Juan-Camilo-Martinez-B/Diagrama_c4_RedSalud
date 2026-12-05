@@ -10,7 +10,7 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `identity/` … `insights/` | Un módulo por contexto delimitado. |
 | `shared/`, `identity-api/` | Núcleo de plataforma y el contrato publicado de identidad. |
 | `architecture/` | Reglas de ArchUnit. No se despliega. |
-| `Dockerfile`, `deploy/ecs/` | Imagen del JAR único y [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md). |
+| `Dockerfile`, `deploy/ecs/` | Imagen del JAR único, [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md) y [cómo publicar una versión nueva en ECR (`latest` + `X.Y.Z`)](deploy/ecs/PUBLICAR-IMAGEN-ECR.md). |
 | `postman/` | Colección y entornos (local y ALB). |
 | `docs/` | Documentación: ADR, auditoría, BPMN, diagramas C4 y DDD, caso de uso y la presentación. |
 
@@ -31,6 +31,8 @@ docker run --rm -p 8080:8080 redsalud-andina
 ```
 
 En Postman, usa el entorno `RedSalud-Andina-aws.postman_environment.json` con `albUrl` apuntando a donde corre el monolito.
+
+Para subir una versión nueva a AWS (ECR con las etiquetas `latest` y `X.Y.Z`, y redespliegue en ECS) sigue [deploy/ecs/PUBLICAR-IMAGEN-ECR.md](deploy/ecs/PUBLICAR-IMAGEN-ECR.md).
 
 Cada módulo todavía puede arrancarse solo, como servicio, con su JAR `-boot` y su puerto propio (tabla siguiente y `scripts/run-local.ps1`).
 
