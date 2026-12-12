@@ -1,0 +1,25 @@
+# Mantiene al dia las acciones de los workflows y las dependencias de Maven. Cada PR de Dependabot pasa
+# por el mismo CI, asi una actualizacion que rompa los limites entre modulos no entra a main.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

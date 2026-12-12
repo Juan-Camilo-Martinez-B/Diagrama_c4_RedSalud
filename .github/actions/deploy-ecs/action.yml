@@ -1,0 +1,66 @@
+# Despliega una imagen ya publicada en ECR al servicio ECS del monolito y comprueba que responde.
+#
+# La usan el despliegue normal (imagen recien construida) y el rollback (imagen anterior), asi los dos
+# caminos registran la definicion de tarea, esperan la estabilidad y hacen el smoke test igual.
+name: Desplegar en ECS
+description: Registra una revision de la definicion de tarea con la imagen indicada, actualiza el servicio y verifica la salud.
+
+inputs:
+  image:
+    description: Imagen fijada por digest (registro/repositorio@sha256:...).
+    required: true
+  task-definition-file:
+    description: Definicion de tarea versionada en el repositorio.
+    required: true
+  container-name:
+    description: Contenedor de la definicion de tarea que recibe la imagen.
+    required: true
+  cluster:
+    description: Cluster ECS.
+    required: true
+  service:
+    description: Servicio ECS.
+    required: true
+  health-url:
+    description: URL publica de salud que debe responder 200 al terminar.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Preparar la definicion de tarea con la imagen nueva
+      id: render
+      uses: aws-actions/amazon-ecs-render-task-definition@v1
+      with:
+        task-definition: ${{ inputs.task-definition-file }}
+        container-name: ${{ inputs.container-name }}
+        image: ${{ inputs.image }}
+
+    # Registra una revision nueva y actualiza el servicio. ECS hace un rolling update detras del ALB; si
+    # la tarea nueva no queda sana, el circuit breaker del servicio vuelve solo a la revision anterior y
+    # este paso falla.
+    - name: Registrar revision y actualizar el servicio
+      uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+      with:
+        task-definition: ${{ steps.render.outputs.task-definition }}
+        cluster: ${{ inputs.cluster }}
+        service: ${{ inputs.service }}
+        wait-for-service-stability: true
+        wait-for-minutes: 15
+
+    - name: Smoke test contra el balanceador
+      shell: bash
+      env:
+        HEALTH_URL: ${{ inputs.health-url }}
+      run: |
+        for attempt in $(seq 1 10); do
+          if curl -fsS --max-time 10 "$HEALTH_URL"; then
+            echo
+            echo "El monolito responde en $HEALTH_URL"
+            exit 0
+          fi
+          echo "Intento $attempt sin respuesta sana; reintento en 15 s"
+          sleep 15
+        done
+        echo "::error::$HEALTH_URL no respondio sano despues del despliegue"
+        exit 1
