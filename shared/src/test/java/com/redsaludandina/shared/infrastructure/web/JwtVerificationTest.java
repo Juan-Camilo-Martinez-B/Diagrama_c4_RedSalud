@@ -55,6 +55,11 @@ class JwtVerificationTest {
 
     private static final String CLIENT_ID = "redsalud-local";
 
+    /**
+     * En Cognito el {@code sub} es un UUID del pool; el id de identity viaja en {@code username}.
+     */
+    private static final String SUBJECT = "6f1c2d3e-0000-4000-8000-000000000001";
+
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
@@ -75,7 +80,8 @@ class JwtVerificationTest {
         assertThat(encryption.toPublicJWK().isPrivate()).isFalse();
         Jwt jwt = verify(token, encryption, signing);
 
-        assertThat(jwt.getSubject()).isEqualTo("med-1");
+        assertThat(jwt.getSubject()).isEqualTo(SUBJECT);
+        assertThat(jwt.getClaimAsString("username")).isEqualTo("med-1");
         assertThat(jwt.getIssuer()).hasToString(ISSUER);
         assertThat(jwt.getClaimAsString("token_use")).isEqualTo("access");
     }
@@ -97,7 +103,7 @@ class JwtVerificationTest {
     }
 
     @Test
-    void theResolverReadsTheSubjectFromTheVerifiedJwt() throws Exception {
+    void theResolverReadsTheUsernameFromTheVerifiedJwt() throws Exception {
         RSAKey signing = signingKey();
         RSAKey encryption = encryptionKey();
         Jwt jwt = verify(encrypt(sign(signing, "med-1", Instant.now().plusSeconds(300)), encryption), encryption, signing);
@@ -135,8 +141,8 @@ class JwtVerificationTest {
     /**
      * Firma los claims con la clave privada RSA (RS256). Equivale a lo que hace Cognito al emitir.
      */
-    private static SignedJWT sign(RSAKey key, String subject, Instant expiresAt) throws JOSEException {
-        SignedJWT jwt = new SignedJWT(header(key), claims(subject, expiresAt));
+    private static SignedJWT sign(RSAKey key, String username, Instant expiresAt) throws JOSEException {
+        SignedJWT jwt = new SignedJWT(header(key), claims(username, expiresAt));
         jwt.sign(new RSASSASigner(key));
         return jwt;
     }
@@ -190,11 +196,11 @@ class JwtVerificationTest {
     /**
      * Claims con la forma de un access token de Cognito (token_use=access, client_id, scope).
      */
-    private static JWTClaimsSet claims(String subject, Instant expiresAt) {
+    private static JWTClaimsSet claims(String username, Instant expiresAt) {
         Instant issuedAt = expiresAt.minusSeconds(300);
         return new JWTClaimsSet.Builder()
                 .issuer(ISSUER)
-                .subject(subject)
+                .subject(SUBJECT)
                 .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(issuedAt))
                 .expirationTime(Date.from(expiresAt))
@@ -202,7 +208,7 @@ class JwtVerificationTest {
                 .claim("token_use", "access")
                 .claim("client_id", CLIENT_ID)
                 .claim("scope", "openid")
-                .claim("username", subject)
+                .claim("username", username)
                 .build();
     }
 
