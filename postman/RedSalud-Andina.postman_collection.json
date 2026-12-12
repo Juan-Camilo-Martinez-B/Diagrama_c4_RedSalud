@@ -136,6 +136,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{referralUrl}}/referrals",
@@ -164,7 +168,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{networkManager}}"
+              }
+            ],
             "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
@@ -193,6 +202,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{specialist}}"
               }
             ],
             "url": "{{schedulingUrl}}/scheduling/slots",
@@ -220,7 +233,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
+              }
+            ],
             "url": "{{schedulingUrl}}/scheduling/slots?specialistId={{specialist}}",
             "description": ""
           }
@@ -244,6 +262,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{schedulingUrl}}/scheduling/slots/{{slotId}}/bookings",
@@ -273,6 +295,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{schedulingUrl}}/scheduling/slots/{{slotId}}/bookings",
@@ -300,7 +326,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
+              }
+            ],
             "url": "{{schedulingUrl}}/scheduling/slots?specialistId={{specialist}}",
             "description": "La consulta solo devuelve cupos con bookingId nulo y inicio futuro."
           }
@@ -325,6 +356,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{schedulingUrl}}/scheduling/slots/{{slotId}}/bookings",
@@ -363,7 +398,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{networkManager}}"
+              }
+            ],
             "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
@@ -392,6 +432,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{episodeUrl}}/episodes",
@@ -418,7 +462,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
+              }
+            ],
             "url": "{{episodeUrl}}/episodes/{{episodeId}}/closure",
             "description": ""
           }
@@ -442,6 +491,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{episodeUrl}}/episodes/{{episodeId}}/care/REASON",
@@ -502,6 +555,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{episodeUrl}}/episodes/{{episodeId}}/attachments",
@@ -632,7 +689,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
+              }
+            ],
             "url": "{{episodeUrl}}/episodes/{{episodeId}}/closure",
             "description": ""
           }
@@ -665,7 +727,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{networkManager}}"
+              }
+            ],
             "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
@@ -685,7 +752,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{networkManager}}"
+              }
+            ],
             "url": "{{referralUrl}}/referrals/{{referralId}}/closure",
             "description": ""
           }
@@ -707,7 +779,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{networkManager}}"
+              }
+            ],
             "url": "{{referralUrl}}/referrals/alerts?centerId={{centerId}}",
             "description": ""
           }
@@ -749,6 +826,10 @@
               {
                 "key": "Idempotency-Key",
                 "value": "{{syncKey}}"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{episodeUrl}}/episodes/sync",
@@ -784,6 +865,10 @@
               {
                 "key": "Idempotency-Key",
                 "value": "{{syncKey}}"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{episodeUrl}}/episodes/sync",
@@ -818,6 +903,10 @@
               {
                 "key": "Idempotency-Key",
                 "value": "{{syncKey}}"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
               }
             ],
             "url": "{{episodeUrl}}/episodes/sync",
@@ -885,7 +974,7 @@
               },
               {
                 "key": "X-User-Id",
-                "value": "{{ruralDoctor}}"
+                "value": "{{specialist}}"
               }
             ],
             "url": "{{prescriptionUrl}}/prescriptions",
@@ -919,7 +1008,7 @@
               },
               {
                 "key": "X-User-Id",
-                "value": "{{ruralDoctor}}"
+                "value": "{{specialist}}"
               }
             ],
             "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/signature",
@@ -949,6 +1038,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{specialist}}"
               }
             ],
             "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/medications",
@@ -982,7 +1075,7 @@
               },
               {
                 "key": "X-User-Id",
-                "value": "{{specialist}}"
+                "value": "{{otherSpecialist}}"
               }
             ],
             "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/signature",
@@ -1015,7 +1108,7 @@
               },
               {
                 "key": "X-User-Id",
-                "value": "{{ruralDoctor}}"
+                "value": "{{specialist}}"
               }
             ],
             "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/signature",
@@ -1046,6 +1139,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{specialist}}"
               }
             ],
             "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/medications",
@@ -1086,7 +1183,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{specialist}}"
+              }
+            ],
             "url": "{{prescriptionUrl}}/prescriptions/{{prescriptionId}}/status",
             "description": ""
           }
@@ -1236,7 +1338,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{auditor}}"
+              }
+            ],
             "url": "{{insightsUrl}}/insights/access-log?resource=episode/{{episodeId}}",
             "description": ""
           }
@@ -1264,7 +1371,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{auditor}}"
+              }
+            ],
             "url": "{{insightsUrl}}/insights/access-log?resource=history/{{patientId}}",
             "description": ""
           }
@@ -1295,7 +1407,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{auditor}}"
+              }
+            ],
             "url": "{{insightsUrl}}/insights/access-log?resource=episode/{{syncEpisodeId}}",
             "description": "ClinicalValueDiscarded viaja por el outbox del episodio. El usuario del registro es system:sync."
           }
@@ -1320,7 +1437,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{auditor}}"
+              }
+            ],
             "url": "{{insightsUrl}}/insights/access-log?resource=episode/{{episodeId}}/attachment/{{attachmentId}}",
             "description": "La lectura de un adjunto se audita como episode/{id}/attachment/{id}, no como el episodio."
           }
@@ -1353,7 +1475,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{networkManager}}"
+              }
+            ],
             "url": "{{insightsUrl}}/insights/indicators/{{centerId}}/{{period}}",
             "description": ""
           }
