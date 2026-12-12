@@ -1,5 +1,7 @@
 # RedSalud Andina
 
+[![CI](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/ci.yml/badge.svg)](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/ci.yml) [![CD](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/cd.yml/badge.svg)](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/cd.yml)
+
 Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**: siete contextos delimitados, cada uno en su propio módulo Maven, que Spring Boot empaqueta en **un solo JAR ejecutable** (`app/target/redsalud-andina.jar`). Un módulo no ve el dominio, la aplicación ni la infraestructura de otro: eso lo impide el compilador, porque ese código no está en su classpath, y lo vuelven a comprobar **Spring Modulith** (límites entre módulos) y **ArchUnit** (capas dentro de cada módulo).
 
 ## Estructura del repositorio
@@ -10,6 +12,8 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `identity/` … `insights/` | Un módulo por contexto delimitado. |
 | `shared/`, `identity-api/` | Núcleo de plataforma y el contrato publicado de identidad. |
 | `architecture/` | Pruebas de arquitectura: Spring Modulith y ArchUnit. No se despliega. |
+| `.github/` | CI/CD con GitHub Actions: pruebas y arquitectura en cada PR, despliegue automático a ECS al hacer merge a `main`. |
+| `deploy/iam/` | Rol OIDC con permisos mínimos con el que GitHub despliega en AWS sin llaves guardadas. |
 | `Dockerfile`, `deploy/ecs/` | Imagen del JAR único, [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md) y [cómo publicar una versión nueva en ECR (`latest` + `X.Y.Z`)](deploy/ecs/PUBLICAR-IMAGEN-ECR.md). |
 | `postman/` | Colección y entornos (local y ALB). |
 | `docs/` | Documentación: ADR, auditoría, BPMN, diagramas C4 y DDD, caso de uso y la presentación. `docs/modulith/` tiene los diagramas C4 y el canvas de cada módulo, generados desde el código. |
@@ -32,7 +36,7 @@ docker run --rm -p 8080:8080 redsalud-andina
 
 En Postman, usa el entorno `RedSalud-Andina-aws.postman_environment.json` con `albUrl` apuntando a donde corre el monolito.
 
-Para subir una versión nueva a AWS (ECR con las etiquetas `latest` y `X.Y.Z`, y redespliegue en ECS) sigue [deploy/ecs/PUBLICAR-IMAGEN-ECR.md](deploy/ecs/PUBLICAR-IMAGEN-ECR.md).
+Subir una versión nueva a AWS es automático: cada merge a `main` construye la imagen y la despliega en ECS (sección [CI/CD](#cicd)). El procedimiento manual queda como respaldo en [deploy/ecs/PUBLICAR-IMAGEN-ECR.md](deploy/ecs/PUBLICAR-IMAGEN-ECR.md).
 
 Cada módulo todavía puede arrancarse solo, como servicio, con su JAR `-boot` y su puerto propio (tabla siguiente y `scripts/run-local.ps1`).
 
@@ -161,6 +165,38 @@ Cada módulo trae sus pruebas de dominio. `architecture` trabaja **por módulos,
 Checkstyle corta el build si un método supera complejidad ciclomática 5.
 
 Postman está en `postman/`. Se importan por separado la colección `RedSalud-Andina.postman_collection.json` y el entorno `RedSalud-Andina-local.postman_environment.json`. El entorno seleccionado aporta la URL de cada servicio. La colección se ejecuta en orden, con los siete procesos en marcha. Las peticiones que dependen de un evento esperan `relayWaitMs` (5 s).
+
+## CI/CD
+
+Todo cambio entra a `main` por pull request. `main` está protegida: no se puede hacer merge hasta que pasan los tres checks del CI, y no se permite `push --force`.
+
+```
+PR a main ──► CI ─┬─ Pruebas de los modulos              (dominio, Checkstyle, arranque del monolito)
+                  ├─ Arquitectura (Spring Modulith + ArchUnit)   (límites entre módulos, capas, docs/modulith)
+                  └─ Imagen Docker                        (el Dockerfile construye)
+                         │ los tres en verde
+merge a main ──► CD ──► CI otra vez ──► imagen a ECR (<sha> + latest) ──► revisión nueva de la
+                         definición de tarea (imagen por digest) ──► ECS rolling update ──► smoke test
+```
+
+**Arquitectura como puerta de entrada.** El check de arquitectura corre `ModularityTest`, `ModuleImportsTest` y las reglas de capas por módulo. Un PR que acopla un módulo con el interior de otro, que usa un módulo sin declararlo o que rompe la pureza del dominio no puede entrar. También falla si los límites cambiaron y el PR no trae los diagramas de `docs/modulith` regenerados.
+
+**El clúster carga solo la última versión.** ECS no vuelve a leer `latest` por su cuenta, así que el CD no depende de esa etiqueta: registra una revisión nueva de [`deploy/ecs/task-definition.json`](deploy/ecs/task-definition.json) con la imagen fijada por su digest (`…@sha256:…`) y actualiza el servicio `Monolito-service-u80loyl8`. Así cada revisión dice exactamente qué imagen corre. Si la tarea nueva no queda sana detrás del ALB, el *circuit breaker* del servicio vuelve solo a la revisión anterior y el workflow falla.
+
+| Quiero… | Cómo |
+| --- | --- |
+| Desplegar | Merge del PR a `main`. Tarda unos minutos; el avance se ve en **Actions → CD**. |
+| Marcar una versión oficial | `git tag v1.1.0` sobre un commit de `main` ya desplegado y `git push origin v1.1.0`. La imagen de ese commit recibe la etiqueta `1.1.0` en ECR, sin reconstruirla. |
+| Volver a una versión anterior | **Actions → CD → Run workflow**, con la etiqueta de la imagen (SHA completo del commit o `X.Y.Z`). |
+| Cambiar CPU, memoria o variables del contenedor | Editar `deploy/ecs/task-definition.json` en un PR; el siguiente despliegue la registra. |
+
+**Seguridad.** GitHub no guarda llaves de AWS. El job de despliegue pide un token OIDC y asume el rol `github-actions-redsalud-deploy`, que solo acepta el environment `production` de este repositorio. Ese environment solo admite `main` y los tags `v*`. El rol solo puede subir imágenes a `redsalud-andina-b` y actualizar el servicio del monolito: otro clúster, otro repositorio o borrar recursos quedan negados. La configuración que no es secreta (región, clúster, servicio, URL) son *variables* del repositorio. El rol se crea o actualiza con:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\iam\setup-github-oidc.ps1
+```
+
+Dependabot propone cada semana actualizaciones de las acciones, de Maven y de la imagen base, y cada una pasa por el mismo CI.
 
 ## Datos
 

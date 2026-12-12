@@ -3,6 +3,16 @@
 Esta guía es para el equipo: cómo construir la imagen Docker del monolito, subirla a ECR con la
 convención de versiones acordada y hacer que ECS la empiece a usar.
 
+> **El camino normal ya es automático.** Cada merge a `main` construye la imagen, la sube a ECR con las
+> etiquetas `<sha del commit>` y `latest`, registra una revisión nueva de la definición de tarea con la
+> imagen fijada por digest y actualiza el servicio (ver la sección CI/CD del README). Las versiones `X.Y.Z`
+> se marcan con un tag de git `vX.Y.Z` y el rollback se hace desde **Actions → CD → Run workflow**.
+>
+> Usa esta guía manual solo como respaldo, por ejemplo si GitHub Actions no está disponible. Si publicas
+> a mano, ten en cuenta que el CD registra revisiones que apuntan a un digest fijo: forzar una nueva
+> implementación sobre esa revisión vuelve a bajar la misma imagen, no `latest`. Para una publicación
+> manual registra una revisión que use `:latest` o, mejor, sube el cambio por PR.
+
 ## Convención de versiones
 
 | Etiqueta | Para qué | ¿Se sobrescribe? |
