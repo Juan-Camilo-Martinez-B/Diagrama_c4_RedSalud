@@ -8,8 +8,12 @@ package com.redsaludandina.identity.internal.domain.model;
  *   <li>Paciente: solo su propia historia.</li>
  *   <li>Médico rural: recursos de SU centro y de pacientes con los que tiene relación de atención.</li>
  *   <li>Especialista: recursos de su especialidad (si el recurso exige una) y de pacientes relacionados.</li>
- *   <li>Administrativo: nunca accede a datos clínicos. La denegación queda auditada.</li>
+ *   <li>Gestor de red: opera la red (agenda, interconsultas, indicadores; Caso RF-07 y RF-10), sin acceso
+ *   clínico.</li>
+ *   <li>Auditor: revisa quién vio qué (Caso RF-08), sin acceso clínico.</li>
+ *   <li>Administrativo: nunca accede a datos clínicos.</li>
  * </ul>
+ * Toda denegación queda auditada; los roles sin acceso clínico explican por qué en la razón.
  *
  * Patrón: Strategy implementado con enum (cada constante sobreescribe {@code evaluate}). Evita un switch
  * por rol y mantiene la complejidad ciclomática bajo el límite de Checkstyle (5). Probado en RoleTest.
@@ -55,6 +59,30 @@ public enum Role {
             return user.attributes().coversSpecialty(resource.requiredSpecialty())
                     ? requireRelation(user, resource)
                     : AccessDecision.deny("El recurso es de otra especialidad");
+        }
+    },
+
+    NETWORK_MANAGER {
+        @Override
+        boolean acceptsAttributes(AccessAttributes attributes) {
+            return true;
+        }
+
+        @Override
+        AccessDecision evaluate(User user, ClinicalResource resource) {
+            return AccessDecision.deny("Un gestor de red opera la red y no tiene acceso clínico");
+        }
+    },
+
+    AUDITOR {
+        @Override
+        boolean acceptsAttributes(AccessAttributes attributes) {
+            return true;
+        }
+
+        @Override
+        AccessDecision evaluate(User user, ClinicalResource resource) {
+            return AccessDecision.deny("Un auditor revisa el registro de accesos, no los datos clínicos");
         }
     },
 
