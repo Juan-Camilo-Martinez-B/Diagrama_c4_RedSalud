@@ -27,7 +27,21 @@
       "environment": [
         {
           "name": "SPRING_PROFILES_ACTIVE",
-          "value": "local"
+          "value": "aurora"
+        },
+        {
+          "name": "REDSALUD_DB_URL",
+          "value": "jdbc:postgresql://diplomado-aurora.cluster-c0xwc8ecywqr.us-east-1.rds.amazonaws.com:5432/appdb?sslmode=require"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "REDSALUD_DB_USER",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:215152115229:secret:redsalud-andina/aurora-UkP9Ym:username::"
+        },
+        {
+          "name": "REDSALUD_DB_PASSWORD",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:215152115229:secret:redsalud-andina/aurora-UkP9Ym:password::"
         }
       ],
       "stopTimeout": 30,

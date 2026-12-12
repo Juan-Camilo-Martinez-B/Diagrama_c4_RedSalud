@@ -68,8 +68,9 @@ En unos 15 s `http://localhost:9080/actuator/health` responde `UP`. Importa la c
 entorno `RedSalud Andina - AWS (ALB)`; su variable `albUrl` ya vale `http://localhost:9080`.
 
 > Perfil: la imagen usa por defecto `SPRING_PROFILES_ACTIVE=local` (H2 en memoria; los eventos entre
-> módulos se entregan dentro del mismo proceso). Para producción real se cambia a `aws` y se pasan las
-> variables `REDSALUD_*` (Aurora, SQS, S3, Cognito). Ver §11.
+> módulos se entregan dentro del mismo proceso). En `ClusterMonolito` la tarea usa `aurora` (Aurora
+> PostgreSQL, el resto en proceso; ver el README). Para producción completa se cambia a `aws` y se pasan
+> las variables `REDSALUD_*` (Aurora, SQS, S3, Cognito). Ver §11.
 
 ---
 
