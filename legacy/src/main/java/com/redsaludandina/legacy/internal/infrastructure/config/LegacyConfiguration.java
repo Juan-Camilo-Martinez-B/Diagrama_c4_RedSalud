@@ -2,6 +2,7 @@ package com.redsaludandina.legacy.internal.infrastructure.config;
 
 import com.redsaludandina.identity.api.client.AccessChecker;
 import com.redsaludandina.identity.api.client.HttpAccessChecker;
+import com.redsaludandina.shared.infrastructure.web.BearerTokens;
 import com.redsaludandina.legacy.internal.application.command.RecordHistoryReadHandler;
 import com.redsaludandina.legacy.internal.application.command.RefreshClinicalHistoryHandler;
 import com.redsaludandina.legacy.internal.application.port.HistoryReadModelReader;
@@ -42,7 +43,7 @@ public class LegacyConfiguration {
     RecordHistoryReadHandler recordHistoryReadHandler(@Value("${redsalud.identity.base-url}") String identityBaseUrl,
                                                       LegacyOutboxRepository outbox, EventSerializer serializer,
                                                       UnitOfWork unitOfWork, Clock clock) {
-        AccessChecker accessChecker = new HttpAccessChecker(identityBaseUrl);
+        AccessChecker accessChecker = new HttpAccessChecker(identityBaseUrl, BearerTokens::current);
         return new RecordHistoryReadHandler(accessChecker, unitOfWork,
                 new OutboxRecorder(CONTEXT, outbox(outbox, serializer), clock), clock);
     }
