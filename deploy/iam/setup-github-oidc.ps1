@@ -2,6 +2,8 @@
 #
 # 1. Proveedor OIDC de GitHub en la cuenta (una sola vez por cuenta; si ya existe, no lo toca).
 # 2. Rol github-actions-redsalud-deploy, que solo puede asumir el environment "production" de este repo.
+#    El repo usa el claim sub inmutable de GitHub (usuario@id/repo@id), que no cambia si se renombra el
+#    repositorio; se consulta con: gh api repos/<owner>/<repo>/actions/oidc/customization/sub
 # 3. Politica en linea con permisos minimos: subir imagenes al repositorio ECR del monolito, registrar
 #    definiciones de tarea y desplegar SOLO el servicio Monolito-service-u80loyl8.
 #
