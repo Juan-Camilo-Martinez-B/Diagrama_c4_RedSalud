@@ -30,6 +30,11 @@ class AwsClientsConfiguration {
     }
 
     @Bean
+    GroupProvisioner groupProvisioner(CognitoIdentityProviderClient cognito) {
+        return new GroupProvisioner(cognito);
+    }
+
+    @Bean
     DemoUserProvisioner demoUserProvisioner(CognitoIdentityProviderClient cognito) {
         return new DemoUserProvisioner(cognito);
     }
