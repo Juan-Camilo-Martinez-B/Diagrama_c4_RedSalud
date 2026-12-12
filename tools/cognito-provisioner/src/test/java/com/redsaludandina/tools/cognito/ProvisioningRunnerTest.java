@@ -1,0 +1,142 @@
+package com.redsaludandina.tools.cognito;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminSetUserPasswordRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolClientRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolClientResponse;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolResponse;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.ExplicitAuthFlowsType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUserPoolClientsResponse;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUserPoolsResponse;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotFoundException;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolClientDescription;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolDescriptionType;
+
+/**
+ * Comprueba la idempotencia con un cliente de Cognito simulado: crea lo que falta y reutiliza lo que existe.
+ */
+class ProvisioningRunnerTest {
+
+    private static final ProvisionerProperties PROPERTIES = new ProvisionerProperties("us-east-1", "pool", "api",
+            "secret", List.of("med-1", "pac-1"), Duration.ofMinutes(60), Duration.ofHours(24));
+
+    private final CognitoIdentityProviderClient cognito = mock(CognitoIdentityProviderClient.class);
+    private final PasswordVault vault = mock(PasswordVault.class);
+
+    @Test
+    void anEmptyAccountGetsAPoolAClientAndEveryUser() {
+        poolsListed();
+        clientsListed();
+        when(cognito.createUserPool(any(Consumer.class))).thenReturn(
+                CreateUserPoolResponse.builder().userPool(pool -> pool.id("us-east-1_new")).build());
+        when(cognito.createUserPoolClient(any(Consumer.class))).thenReturn(
+                CreateUserPoolClientResponse.builder().userPoolClient(client -> client.clientId("client-new")).build());
+        when(cognito.adminGetUser(any(Consumer.class))).thenThrow(UserNotFoundException.builder().build());
+        when(vault.load("secret")).thenReturn(new TreeMap<>());
+
+        runner().run(null);
+
+        CreateUserPoolRequest pool = captured(CreateUserPoolRequest.class, "createUserPool");
+        assertThat(pool.adminCreateUserConfig().allowAdminCreateUserOnly()).isTrue();
+        assertThat(pool.usernameConfiguration().caseSensitive()).isFalse();
+        CreateUserPoolClientRequest client = captured(CreateUserPoolClientRequest.class, "createUserPoolClient");
+        assertThat(client.generateSecret()).isFalse();
+        assertThat(client.explicitAuthFlows()).contains(ExplicitAuthFlowsType.ALLOW_USER_PASSWORD_AUTH)
+                .doesNotContain(ExplicitAuthFlowsType.ALLOW_ADMIN_USER_PASSWORD_AUTH);
+        assertThat(client.accessTokenValidity()).isEqualTo(60);
+        verify(cognito, times(2)).adminCreateUser(any(Consumer.class));
+        verify(vault).save(eq("secret"), anyMap());
+    }
+
+    @Test
+    void existingResourcesAreReusedAndStoredPasswordsKept() {
+        poolsListed(UserPoolDescriptionType.builder().id("us-east-1_old").name("pool").build());
+        clientsListed(UserPoolClientDescription.builder().clientId("client-old").clientName("api").build());
+        when(vault.load("secret")).thenReturn(new TreeMap<>(Map.of("med-1", "Stored-1!aaaaaaaaaaaaaaa",
+                "pac-1", "Stored-2!aaaaaaaaaaaaaaa")));
+
+        runner().run(null);
+
+        verify(cognito, never()).createUserPool(any(Consumer.class));
+        verify(cognito, never()).createUserPoolClient(any(Consumer.class));
+        verify(cognito, never()).adminCreateUser(any(Consumer.class));
+        verify(vault, never()).save(any(), anyMap());
+        AdminSetUserPasswordRequest password = capturedPasswords().getFirst();
+        assertThat(password.userPoolId()).isEqualTo("us-east-1_old");
+        assertThat(password.permanent()).isTrue();
+    }
+
+    @Test
+    void twoPoolsWithTheSameNameStopTheRun() {
+        poolsListed(UserPoolDescriptionType.builder().id("a").name("pool").build(),
+                UserPoolDescriptionType.builder().id("b").name("pool").build());
+
+        assertThatThrownBy(() -> runner().run(null)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("2 user pools");
+    }
+
+    private ProvisioningRunner runner() {
+        return new ProvisioningRunner(PROPERTIES, new UserPoolProvisioner(cognito), new DemoUserProvisioner(cognito),
+                vault, new DemoPasswords());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void poolsListed(UserPoolDescriptionType... pools) {
+        when(cognito.listUserPools(any(Consumer.class))).thenReturn(ListUserPoolsResponse.builder().userPools(pools).build());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void clientsListed(UserPoolClientDescription... clients) {
+        when(cognito.listUserPoolClients(any(Consumer.class)))
+                .thenReturn(ListUserPoolClientsResponse.builder().userPoolClients(clients).build());
+    }
+
+    /**
+     * Los métodos del SDK reciben un Consumer del builder; se aplica a un builder real para ver la petición.
+     */
+    @SuppressWarnings("unchecked")
+    private <T> T captured(Class<T> type, String method) {
+        ArgumentCaptor<Consumer> captor = ArgumentCaptor.forClass(Consumer.class);
+        switch (method) {
+            case "createUserPool" -> verify(cognito).createUserPool(captor.capture());
+            case "createUserPoolClient" -> verify(cognito).createUserPoolClient(captor.capture());
+            default -> throw new IllegalArgumentException(method);
+        }
+        Object builder = type == CreateUserPoolRequest.class
+                ? CreateUserPoolRequest.builder() : CreateUserPoolClientRequest.builder();
+        captor.getValue().accept(builder);
+        return type.cast(type == CreateUserPoolRequest.class
+                ? ((CreateUserPoolRequest.Builder) builder).build()
+                : ((CreateUserPoolClientRequest.Builder) builder).build());
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<AdminSetUserPasswordRequest> capturedPasswords() {
+        ArgumentCaptor<Consumer> captor = ArgumentCaptor.forClass(Consumer.class);
+        verify(cognito, times(2)).adminSetUserPassword(captor.capture());
+        return captor.getAllValues().stream().map(consumer -> {
+            AdminSetUserPasswordRequest.Builder builder = AdminSetUserPasswordRequest.builder();
+            consumer.accept(builder);
+            return builder.build();
+        }).toList();
+    }
+}
