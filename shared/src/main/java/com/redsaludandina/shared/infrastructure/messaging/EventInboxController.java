@@ -4,6 +4,7 @@ import com.redsaludandina.shared.application.messaging.OutboxMessage;
 import com.redsaludandina.shared.domain.DomainEvent;
 import java.time.Clock;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -34,6 +35,7 @@ public class EventInboxController {
      * Deserializa por nombre de tipo y entrega a los consumidores locales. Si alguno falla,
      * InProcessEventBus lanza → respuesta 5xx → el emisor reintenta en su próximo relevo.
      */
+    @PreAuthorize("denyAll()")
     @PostMapping("/api/events")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void receive(@RequestBody EventNotice notice) {

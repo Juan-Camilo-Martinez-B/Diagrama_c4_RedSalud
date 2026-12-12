@@ -4,6 +4,7 @@ import com.redsaludandina.referral.internal.application.query.ListPendingAlertsQ
 import com.redsaludandina.referral.internal.application.query.PendingReferralView;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +23,7 @@ public class ReferralQueryController {
         this.listPendingAlerts = listPendingAlerts;
     }
 
+    @PreAuthorize("hasAnyAuthority('GROUP_gestores-red')")
     @GetMapping("/referrals/alerts")
     List<PendingReferralView> alerts(@RequestParam String centerId) {
         return listPendingAlerts.handle(new ListPendingAlertsQuery(centerId));

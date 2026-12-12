@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -43,6 +44,7 @@ public class EpisodeSyncController {
      * respuesta guardada (replayed). La respuesta siempre se lee del recibo persistido, así dos instancias
      * del servicio contestan igual.
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales')")
     @PostMapping("/episodes/sync")
     ResponseEntity<SyncResultView> sync(@RequestHeader(Headers.IDEMPOTENCY_KEY) String idempotencyKey,
                                         @RequestBody SyncBatchRequest request) {

@@ -7,6 +7,7 @@ import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.ClinicalId;
 import com.redsaludandina.shared.infrastructure.web.AuthenticatedUser;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,6 +46,7 @@ public class PrescriptionCommandController {
     record SignatureRequest(String signatureValue) {
     }
 
+    @PreAuthorize("hasAnyAuthority('GROUP_especialistas')")
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void draft(@RequestBody DraftRequest request, @AuthenticatedUser String prescriberId) {
@@ -52,6 +54,7 @@ public class PrescriptionCommandController {
                 ClinicalId.of(request.episodeId()), prescriberId));
     }
 
+    @PreAuthorize("hasAnyAuthority('GROUP_especialistas')")
     @PostMapping("/{prescriptionId}/medications")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void addMedication(@PathVariable String prescriptionId, @RequestBody MedicationRequest request) {
@@ -63,6 +66,7 @@ public class PrescriptionCommandController {
      * POST /prescriptions/{id}/signature → SignPrescriptionHandler → Prescription.sign →
      * PrescriptionSigned.
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_especialistas')")
     @PostMapping("/{prescriptionId}/signature")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void sign(@PathVariable String prescriptionId, @RequestBody SignatureRequest request,

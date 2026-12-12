@@ -8,6 +8,7 @@ import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.ClinicalId;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -54,6 +55,7 @@ public class EpisodeCommandController {
     /**
      * POST /episodes → OpenEpisodeHandler (idempotente por ULID).
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales')")
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void open(@RequestBody OpenEpisodeRequest request) {
@@ -64,6 +66,7 @@ public class EpisodeCommandController {
     /**
      * PUT /episodes/{id}/care/{field} → RecordCareHandler (last-writer-wins por sello de centro).
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales', 'GROUP_especialistas')")
     @PutMapping("/{episodeId}/care/{field}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void recordCare(@PathVariable String episodeId, @PathVariable String field, @RequestBody RecordCareRequest request) {
@@ -74,6 +77,7 @@ public class EpisodeCommandController {
     /**
      * POST /episodes/{id}/attachments → AttachFileHandler (el archivo ya está en S3; aquí solo se asocia).
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales')")
     @PostMapping("/{episodeId}/attachments")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void attach(@PathVariable String episodeId, @RequestBody AttachFileRequest request) {
@@ -84,6 +88,7 @@ public class EpisodeCommandController {
     /**
      * POST /episodes/{id}/closure → CloseTeleconsultationHandler → evento PatientAttended.
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales', 'GROUP_especialistas')")
     @PostMapping("/{episodeId}/closure")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void close(@PathVariable String episodeId) {

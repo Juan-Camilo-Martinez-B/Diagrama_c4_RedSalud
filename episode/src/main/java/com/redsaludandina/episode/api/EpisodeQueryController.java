@@ -12,6 +12,7 @@ import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import com.redsaludandina.shared.domain.ClinicalId;
 import com.redsaludandina.shared.infrastructure.web.AuthenticatedUser;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,6 +52,7 @@ public class EpisodeQueryController {
     /**
      * GET /episodes/{id}?reason=... — el motivo es obligatorio (sin motivo no hay lectura auditable).
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping
     EpisodeView episode(@PathVariable String episodeId, @RequestParam String reason, @AuthenticatedUser String userId) {
         recordRead.handle(new RecordEpisodeReadCommand(ClinicalId.of(episodeId), null, userId, reason));
@@ -61,6 +63,7 @@ public class EpisodeQueryController {
      * GET .../upload-link?sha256=... — autoriza y devuelve una URL prefirmada de S3 (subida directa
      * dispositivo → S3, cifrada con KMS y atada a la huella SHA-256 declarada).
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales')")
     @GetMapping("/attachments/{attachmentId}/upload-link")
     UploadLink uploadLink(@PathVariable String episodeId, @PathVariable String attachmentId,
                           @RequestParam String sha256, @AuthenticatedUser String userId) {
@@ -72,6 +75,7 @@ public class EpisodeQueryController {
     /**
      * GET .../attachments/{id}?reason=... — audita la lectura del adjunto y devuelve URL de descarga.
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/attachments/{attachmentId}")
     DownloadLink downloadLink(@PathVariable String episodeId, @PathVariable String attachmentId,
                               @RequestParam String reason, @AuthenticatedUser String userId) {

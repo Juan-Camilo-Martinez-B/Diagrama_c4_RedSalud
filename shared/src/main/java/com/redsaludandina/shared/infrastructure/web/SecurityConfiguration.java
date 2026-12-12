@@ -5,7 +5,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -26,6 +25,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * - {@code ...jwt.jwk-set-uri} = JWKS público del pool para verificar la firma RS256.
  * - {@code redsalud.security.cognito-client-id} = cliente de aplicación cuyos tokens se aceptan.
  * {@code /actuator/health} queda público: lo consultan el ALB y el health check de la tarea, sin token.
+ * Los grupos del token ({@code cognito:groups}) se vuelven autoridades {@code GROUP_<grupo>} y cada endpoint
+ * declara con {@code @PreAuthorize} qué grupos lo usan (ver MethodSecurityConfiguration).
  * El servicio es un Resource Server sin estado (STATELESS, sin sesión ni CSRF): cada petición trae su
  * Bearer token. Cognito emite el token; aquí solo se verifica.
  *
@@ -51,9 +52,9 @@ public class SecurityConfiguration implements WebMvcConfigurer {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         if (cognito) {
             http.authorizeHttpRequests(requests -> requests
-                            .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                            .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
                             .anyRequest().authenticated())
-                    .oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()));
+                    .oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(CognitoGroupsConverter.create())));
         } else {
             http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll());
         }

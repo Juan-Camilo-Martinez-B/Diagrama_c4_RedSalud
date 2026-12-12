@@ -6,6 +6,7 @@ import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.ClinicalId;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,6 +38,7 @@ public class SchedulingCommandController {
     record BookSlotRequest(String bookingId, String patientId, String centerId) {
     }
 
+    @PreAuthorize("hasAnyAuthority('GROUP_especialistas', 'GROUP_gestores-red')")
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void publish(@RequestBody PublishSlotRequest request) {
@@ -47,6 +49,7 @@ public class SchedulingCommandController {
     /**
      * POST /scheduling/slots/{id}/bookings → BookSlotHandler (lock pesimista + SlotBooked al outbox).
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales', 'GROUP_gestores-red')")
     @PostMapping("/{slotId}/bookings")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void book(@PathVariable String slotId, @RequestBody BookSlotRequest request) {

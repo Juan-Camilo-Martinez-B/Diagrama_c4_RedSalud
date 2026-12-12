@@ -4,6 +4,7 @@ import com.redsaludandina.identity.api.client.AccessRequest;
 import com.redsaludandina.identity.internal.application.command.AuthorizeAccessCommand;
 import com.redsaludandina.identity.internal.application.command.AuthorizeAccessHandler;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -27,6 +28,7 @@ public class AccessApi {
         this.authorize = authorize;
     }
 
+    @PreAuthorize("isAuthenticated()")
     @PostMapping("/api/access-checks")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void check(@RequestBody AccessRequest request) {
