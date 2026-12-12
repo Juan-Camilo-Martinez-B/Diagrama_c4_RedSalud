@@ -8,6 +8,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Cliente HTTP del contrato de Identidad. Una respuesta 403 se vuelve la misma excepción que ve el dominio.
@@ -16,14 +19,28 @@ import java.time.Duration;
  * base viene de {@code redsalud.identity.base-url} (EpisodeConfiguration / LegacyConfiguration). Si
  * identity no responde se lanza IllegalStateException: "negar por defecto", nunca se concede acceso sin una
  * decisión explícita.
+ *
+ * Con Cognito activo, {@code /api/access-checks} exige un JWT como el resto de la API. El cliente reenvía el
+ * access token de la petición en curso ({@code bearerToken}); así identity autentica la llamada con la
+ * misma identidad del usuario, sin credenciales de servicio aparte. Sin token (perfil local) no se envía
+ * encabezado.
  */
 public final class HttpAccessChecker implements AccessChecker {
 
     private final HttpClient client;
     private final String baseUrl;
+    private final Supplier<Optional<String>> bearerToken;
 
     public HttpAccessChecker(String baseUrl) {
+        this(baseUrl, Optional::empty);
+    }
+
+    /**
+     * @param bearerToken access token de la petición en curso, si hay uno; se reenvía a identity
+     */
+    public HttpAccessChecker(String baseUrl, Supplier<Optional<String>> bearerToken) {
         this.baseUrl = Require.text(baseUrl, "identityBaseUrl");
+        this.bearerToken = Objects.requireNonNull(bearerToken, "bearerToken");
         this.client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     }
 
@@ -44,13 +61,13 @@ public final class HttpAccessChecker implements AccessChecker {
     }
 
     private HttpResponse<String> send(AccessRequest request) {
-        HttpRequest http = HttpRequest.newBuilder(URI.create(baseUrl + "/api/access-checks"))
+        HttpRequest.Builder http = HttpRequest.newBuilder(URI.create(baseUrl + "/api/access-checks"))
                 .timeout(Duration.ofSeconds(3))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json(request)))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(json(request)));
+        bearerToken.get().ifPresent(token -> http.header("Authorization", "Bearer " + token));
         try {
-            return client.send(http, HttpResponse.BodyHandlers.ofString());
+            return client.send(http.build(), HttpResponse.BodyHandlers.ofString());
         } catch (IOException error) {
             throw new IllegalStateException("No se pudo consultar identidad", error);
         } catch (InterruptedException error) {

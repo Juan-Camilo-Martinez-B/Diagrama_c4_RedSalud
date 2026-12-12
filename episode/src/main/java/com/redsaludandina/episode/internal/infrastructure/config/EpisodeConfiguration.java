@@ -27,6 +27,7 @@ import com.redsaludandina.episode.internal.infrastructure.persistence.SyncReceip
 import com.redsaludandina.episode.internal.infrastructure.storage.S3AttachmentStorage;
 import com.redsaludandina.identity.api.client.AccessChecker;
 import com.redsaludandina.identity.api.client.HttpAccessChecker;
+import com.redsaludandina.shared.infrastructure.web.BearerTokens;
 import com.redsaludandina.shared.application.UnitOfWork;
 import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.application.messaging.EventBusPort;
@@ -103,7 +104,7 @@ public class EpisodeConfiguration {
     AuthorizeEpisodeAccessHandler authorizeEpisodeAccessHandler(EpisodeUpdater updater,
                                                                 @Value("${redsalud.identity.base-url}")
                                                                 String identityBaseUrl) {
-        AccessChecker accessChecker = new HttpAccessChecker(identityBaseUrl);
+        AccessChecker accessChecker = new HttpAccessChecker(identityBaseUrl, BearerTokens::current);
         return new AuthorizeEpisodeAccessHandler(updater, accessChecker);
     }
 

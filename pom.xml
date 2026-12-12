@@ -33,6 +33,7 @@
         <module>insights</module>
         <module>app</module>
         <module>architecture</module>
+        <module>tools/cognito-provisioner</module>
     </modules>
 
     <properties>

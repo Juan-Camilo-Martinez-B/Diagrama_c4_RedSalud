@@ -1,0 +1,43 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FindPools",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:ListUserPools",
+        "cognito-idp:CreateUserPool",
+        "cognito-idp:TagResource"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ManageProjectPool",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:ListUserPoolClients",
+        "cognito-idp:CreateUserPoolClient",
+        "cognito-idp:AdminGetUser",
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminSetUserPassword"
+      ],
+      "Resource": "arn:aws:cognito-idp:us-east-1:215152115229:userpool/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/Project": "RedSalud-Andina"
+        }
+      }
+    },
+    {
+      "Sid": "DemoPasswordsSecret",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:PutSecretValue",
+        "secretsmanager:CreateSecret",
+        "secretsmanager:TagResource"
+      ],
+      "Resource": "arn:aws:secretsmanager:us-east-1:215152115229:secret:redsalud-andina/cognito-demo-users-??????"
+    }
+  ]
+}

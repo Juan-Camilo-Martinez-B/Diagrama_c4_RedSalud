@@ -2,11 +2,17 @@ package com.redsaludandina.shared.infrastructure.web;
 
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -15,9 +21,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * Seguridad HTTP. Con {@code redsalud.security.cognito=true} toda petición exige un JWT válido de
  * Cognito; en el perfil local no hay autenticación y el usuario llega en {@link Headers#USER}.
  *
- * Cognito + JWT en el perfil aws (application-aws.properties):
+ * Cognito + JWT en los perfiles aurora y aws:
  * - {@code spring.security.oauth2.resourceserver.jwt.issuer-uri} = user pool de Cognito.
  * - {@code ...jwt.jwk-set-uri} = JWKS público del pool para verificar la firma RS256.
+ * - {@code redsalud.security.cognito-client-id} = cliente de aplicación cuyos tokens se aceptan.
+ * {@code /actuator/health} queda público: lo consultan el ALB y el health check de la tarea, sin token.
  * El servicio es un Resource Server sin estado (STATELESS, sin sesión ni CSRF): cada petición trae su
  * Bearer token. Cognito emite el token; aquí solo se verifica.
  *
@@ -42,12 +50,33 @@ public class SecurityConfiguration implements WebMvcConfigurer {
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         if (cognito) {
-            http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+            http.authorizeHttpRequests(requests -> requests
+                            .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                            .anyRequest().authenticated())
                     .oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()));
         } else {
             http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll());
         }
         return http.build();
+    }
+
+    /**
+     * Decodificador de Cognito: firma RS256 contra el JWKS del pool, emisor y vigencia (validación estándar)
+     * más {@link CognitoAccessTokenValidator} (access token del cliente esperado). Sin client id configurado
+     * la aplicación no arranca, para no aceptar tokens de cualquier cliente del pool.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "redsalud.security.cognito", havingValue = "true")
+    JwtDecoder cognitoJwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}") String issuer,
+                                 @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri,
+                                 @Value("${redsalud.security.cognito-client-id:}") String clientId) {
+        if (clientId.isBlank()) {
+            throw new IllegalStateException("Falta redsalud.security.cognito-client-id con Cognito activo");
+        }
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).jwsAlgorithm(SignatureAlgorithm.RS256).build();
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
+                new CognitoAccessTokenValidator(clientId)));
+        return decoder;
     }
 
     /**

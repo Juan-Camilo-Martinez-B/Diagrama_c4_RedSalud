@@ -11,16 +11,22 @@ import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
 /**
- * Resuelve {@link AuthenticatedUser}: el {@code sub} del JWT de Cognito o, solo si se permite (perfil
- * local), el encabezado {@link Headers#USER}.
+ * Resuelve {@link AuthenticatedUser}: el claim {@code username} del access token de Cognito o, solo si se
+ * permite (perfil local), el encabezado {@link Headers#USER}.
+ *
+ * Por qué {@code username} y no {@code sub}: en Cognito {@code sub} es un UUID que genera el pool, mientras
+ * que identity guarda a cada usuario con su id (med-1, esp-1...). El username de Cognito es ese mismo id
+ * (lo garantiza el aprovisionador), así el token se relaciona con identity sin tablas de correspondencia.
  *
  * JWT / Cognito: con {@code redsalud.security.cognito=true} Spring Security (resource server OAuth2) ya
  * validó la firma del token contra el JWKS de Cognito, el emisor ({@code issuer-uri}) y la expiración antes
- * de llegar aquí; este resolver solo toma el claim {@code sub}. El encabezado X-User-Id se ignora en ese
+ * de llegar aquí; este resolver solo toma el claim {@code username}. El encabezado X-User-Id se ignora en ese
  * modo (acceptLocalHeader=false), así nadie puede suplantar a otro usuario. Probado en {@code
- * JwtVerificationTest#theResolverReadsTheSubjectFromTheVerifiedJwt}.
+ * JwtVerificationTest#theResolverReadsTheUsernameFromTheVerifiedJwt}.
  */
 public final class AuthenticatedUserResolver implements HandlerMethodArgumentResolver {
+
+    static final String USERNAME_CLAIM = "username";
 
     private final boolean acceptLocalHeader;
 
@@ -44,12 +50,12 @@ public final class AuthenticatedUserResolver implements HandlerMethodArgumentRes
     }
 
     /**
-     * Lee el {@code sub} del JwtAuthenticationToken que dejó el filtro BearerTokenAuthenticationFilter.
+     * Lee el {@code username} del JwtAuthenticationToken que dejó el filtro BearerTokenAuthenticationFilter.
      */
     private static Optional<String> fromJwt() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication instanceof JwtAuthenticationToken token
-                ? Optional.ofNullable(token.getToken().getSubject())
+                ? Optional.ofNullable(token.getToken().getClaimAsString(USERNAME_CLAIM)).filter(user -> !user.isBlank())
                 : Optional.empty();
     }
 

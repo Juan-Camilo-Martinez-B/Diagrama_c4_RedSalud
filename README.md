@@ -12,8 +12,9 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `identity/` … `insights/` | Un módulo por contexto delimitado. |
 | `shared/`, `identity-api/` | Núcleo de plataforma y el contrato publicado de identidad. |
 | `architecture/` | Pruebas de arquitectura: Spring Modulith y ArchUnit. No se despliega. |
+| `tools/cognito-provisioner/` | Herramienta Java (Spring Boot + AWS SDK) que crea el user pool de Cognito, su cliente y los usuarios de ejemplo. No se despliega. |
 | `.github/` | CI/CD con GitHub Actions: pruebas y arquitectura en cada PR, despliegue automático a ECS al hacer merge a `main`. |
-| `deploy/iam/` | Rol OIDC con permisos mínimos con el que GitHub despliega en AWS sin llaves guardadas. |
+| `deploy/iam/` | Políticas IAM de permisos mínimos: el rol OIDC con el que GitHub despliega, la lectura del secreto de Aurora y el aprovisionador de Cognito. |
 | `Dockerfile`, `deploy/ecs/` | Imagen del JAR único, [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md) y [cómo publicar una versión nueva en ECR (`latest` + `X.Y.Z`)](deploy/ecs/PUBLICAR-IMAGEN-ECR.md). |
 | `postman/` | Colección y entornos (local y ALB). |
 | `docs/` | Documentación: ADR, auditoría, BPMN, diagramas C4 y DDD, caso de uso y la presentación. `docs/modulith/` tiene los diagramas C4 y el canvas de cada módulo, generados desde el código. |
@@ -213,7 +214,7 @@ El monolito tiene tres perfiles:
 | Perfil | Base de datos | Eventos, farmacia, auditoría, seguridad | Dónde se usa |
 | --- | --- | --- | --- |
 | `local` | H2 en memoria | En proceso, sin Cognito | Desarrollo y pruebas |
-| `aurora` | Aurora PostgreSQL | En proceso, sin Cognito | La tarea ECS actual (`ClusterMonolito`) |
+| `aurora` | Aurora PostgreSQL | En proceso, con Cognito (JWT) | La tarea ECS actual (`ClusterMonolito`) |
 | `aws` | Aurora PostgreSQL | SQS, S3 Object Lock y Cognito | Cuando existan esos recursos |
 
 Los perfiles `aurora` y `aws` no traen valores por defecto: si falta una variable, la aplicación no arranca en vez de caer en H2 sin avisar.
@@ -225,7 +226,7 @@ La tarea se conecta al clúster `diplomado-aurora` (base `appdb`) con TLS (`sslm
 - `REDSALUD_DB_URL` va en `environment`. El usuario y la contraseña van en `secrets` y salen del secreto `redsalud-andina/aurora` de Secrets Manager. Nunca están en el repositorio ni en la definición de tarea.
 - El rol `ecsTaskExecutionRole` solo puede leer ese secreto ([`deploy/iam/ecs-execution-aurora-secret-policy.json`](deploy/iam/ecs-execution-aurora-secret-policy.json), política en línea `read-aurora-secret`).
 - Aurora Serverless v2 se pausa sin conexiones y tarda unos 15 s en reanudar; Hikari reintenta la primera conexión hasta 2 minutos.
-- Flyway crea un esquema por módulo. Con el perfil `aurora` también aplica los usuarios de ejemplo de `identity`, porque sin Cognito son la forma de autenticarse en la demo.
+- Flyway crea un esquema por módulo. Con el perfil `aurora` también aplica los perfiles de ejemplo de `identity` (rol, centro, especialidad), cuyos ids coinciden con los usuarios de Cognito.
 
 **Rotar la contraseña.** El secreto no rota solo: la tarea lee la contraseña al arrancar y una rotación automática dejaría a la tarea en curso sin poder abrir conexiones nuevas. Para rotarla, genera una contraseña nueva en el secreto, aplícala al clúster y fuerza un despliegue; la contraseña nunca se imprime:
 
@@ -236,6 +237,53 @@ aws rds modify-db-cluster --db-cluster-identifier diplomado-aurora --master-user
 Remove-Variable pw
 aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80loyl8 --force-new-deployment
 ```
+
+## Autenticación con Cognito (JWT)
+
+Con los perfiles `aurora` y `aws`, toda petición exige un access token de Cognito, salvo `/actuator/health`, que consultan el ALB y el health check de la tarea. Cognito emite el token; el monolito es un *resource server* sin estado que solo lo verifica. La autorización fina (rol, centro, paciente relacionado) la sigue decidiendo `identity`.
+
+**Qué se valida en cada petición** ([`SecurityConfiguration`](shared/src/main/java/com/redsaludandina/shared/infrastructure/web/SecurityConfiguration.java)):
+
+| Comprobación | Por qué |
+| --- | --- |
+| Firma RS256 contra el JWKS público del pool | Que el token lo emitió este pool y no fue alterado. |
+| Emisor (`iss`) y vigencia (`exp`) | Que no viene de otro pool y no ha vencido. |
+| `token_use = access` | El ID token también está firmado, pero describe al usuario; no autoriza llamadas a la API. |
+| `client_id` del cliente configurado | El access token de Cognito no trae `aud`; así no se aceptan tokens de otra aplicación del pool. |
+
+El usuario autenticado sale del claim `username`, no de `sub`: en Cognito `sub` es un UUID del pool, mientras que `identity` guarda a cada usuario por su id (`med-1`, `esp-1`...). El aprovisionador crea cada usuario con ese id como username. Con Cognito activo, el encabezado `X-User-Id` se ignora, así nadie puede hacerse pasar por otro.
+
+Episode y legacy piden autorización a `identity` por HTTP (`POST /api/access-checks`). Esa llamada reenvía el access token ya verificado de la petición en curso, así `identity` autentica con la misma identidad del usuario.
+
+### Crear o actualizar el pool
+
+El pool lo crea [`tools/cognito-provisioner`](tools/cognito-provisioner), una aplicación Spring Boot de línea de comandos con AWS SDK v2. Usa las credenciales del AWS CLI de quien lo ejecuta (permisos mínimos en [`deploy/iam/cognito-provisioner-policy.json`](deploy/iam/cognito-provisioner-policy.json)). Es idempotente: si el pool, el cliente o un usuario ya existen, los reutiliza.
+
+```powershell
+mvn -B -pl tools/cognito-provisioner -am package -DskipTests
+java -jar tools/cognito-provisioner/target/cognito-provisioner.jar
+```
+
+| Recurso | Valor | Configuración |
+| --- | --- | --- |
+| User pool | `redsalud-andina-monolith` (`us-east-1_mqBxduh5C`) | Sin registro abierto (solo un administrador crea usuarios), username sin distinguir mayúsculas, contraseñas de 12+ caracteres con los cuatro tipos, recuperación solo por administrador, protección contra borrado. |
+| Cliente | `redsalud-andina-api` (`artokg9jfrpu5r3v8gul30c1h`) | Público, sin secreto. `USER_PASSWORD_AUTH`, SRP y refresh. Access token de 60 min, refresh de 24 h. Oculta si un usuario existe y permite revocar tokens. |
+| Usuarios | `pac-1`, `med-1`, `esp-1`, `admin-1` | Mismo id que en `identity`. Contraseñas generadas y guardadas en el secreto `redsalud-andina/cognito-demo-users`; nunca se imprimen. |
+
+Los ids del pool y del cliente son públicos y van en `environment` de [`deploy/ecs/task-definition.json`](deploy/ecs/task-definition.json) (`REDSALUD_COGNITO_USER_POOL`, `REDSALUD_COGNITO_CLIENT_ID`).
+
+### Obtener un token
+
+La contraseña se lee del secreto sin mostrarla:
+
+```powershell
+$pw = (aws secretsmanager get-secret-value --secret-id redsalud-andina/cognito-demo-users --query SecretString --output text | ConvertFrom-Json)."med-1"
+$token = aws cognito-idp initiate-auth --client-id artokg9jfrpu5r3v8gul30c1h --auth-flow USER_PASSWORD_AUTH --auth-parameters "USERNAME=med-1,PASSWORD=$pw" --query AuthenticationResult.AccessToken --output text
+Remove-Variable pw
+curl.exe --cacert deploy/ecs/alb-certificate.pem -H "Authorization: Bearer $token" "https://alb-monolito-358104231.us-east-1.elb.amazonaws.com/legacy/history/pac-1?centerId=centro-a&reason=control"
+```
+
+**En Postman**, el entorno `RedSalud Andina - AWS (ALB)` trae `cognitoClientId`. Un script de la colección cambia el `X-User-Id` de cada petición por el access token de ese usuario y lo guarda hasta un minuto antes de vencer. Solo hay que poner como *valor actual* (no el inicial, que se exporta) las variables `password_med-1`, `password_esp-1`, `password_pac-1` y `password_admin-1`, con los valores del secreto. El usuario `no-profile` no existe en Cognito, así que sus pruebas responden 401 en vez de 403.
 
 ## Decisiones
 
