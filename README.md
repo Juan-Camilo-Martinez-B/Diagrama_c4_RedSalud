@@ -1,6 +1,8 @@
 # RedSalud Andina
 
-Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**: siete contextos delimitados, cada uno en su propio módulo Maven, que Spring Boot empaqueta en **un solo JAR ejecutable** (`app/target/redsalud-andina.jar`). Un módulo no ve el dominio, la aplicación ni la infraestructura de otro: eso lo impide el compilador, porque ese código no está en su classpath, y lo vuelve a comprobar ArchUnit.
+[![CI](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/ci.yml/badge.svg)](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/ci.yml) [![CD](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/cd.yml/badge.svg)](https://github.com/Juan-Camilo-Martinez-B/Diagrama_c4_RedSalud/actions/workflows/cd.yml)
+
+Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**: siete contextos delimitados, cada uno en su propio módulo Maven, que Spring Boot empaqueta en **un solo JAR ejecutable** (`app/target/redsalud-andina.jar`). Un módulo no ve el dominio, la aplicación ni la infraestructura de otro: eso lo impide el compilador, porque ese código no está en su classpath, y lo vuelven a comprobar **Spring Modulith** (límites entre módulos) y **ArchUnit** (capas dentro de cada módulo).
 
 ## Estructura del repositorio
 
@@ -9,10 +11,12 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `app/` | El monolito: junta los siete módulos y produce el JAR único que se despliega. |
 | `identity/` … `insights/` | Un módulo por contexto delimitado. |
 | `shared/`, `identity-api/` | Núcleo de plataforma y el contrato publicado de identidad. |
-| `architecture/` | Reglas de ArchUnit. No se despliega. |
+| `architecture/` | Pruebas de arquitectura: Spring Modulith y ArchUnit. No se despliega. |
+| `.github/` | CI/CD con GitHub Actions: pruebas y arquitectura en cada PR, despliegue automático a ECS al hacer merge a `main`. |
+| `deploy/iam/` | Rol OIDC con permisos mínimos con el que GitHub despliega en AWS sin llaves guardadas. |
 | `Dockerfile`, `deploy/ecs/` | Imagen del JAR único, [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md) y [cómo publicar una versión nueva en ECR (`latest` + `X.Y.Z`)](deploy/ecs/PUBLICAR-IMAGEN-ECR.md). |
 | `postman/` | Colección y entornos (local y ALB). |
-| `docs/` | Documentación: ADR, auditoría, BPMN, diagramas C4 y DDD, caso de uso y la presentación. |
+| `docs/` | Documentación: ADR, auditoría, BPMN, diagramas C4 y DDD, caso de uso y la presentación. `docs/modulith/` tiene los diagramas C4 y el canvas de cada módulo, generados desde el código. |
 
 ## Monolito: un JAR, un proceso
 
@@ -32,7 +36,7 @@ docker run --rm -p 8080:8080 redsalud-andina
 
 En Postman, usa el entorno `RedSalud-Andina-aws.postman_environment.json` con `albUrl` apuntando a donde corre el monolito.
 
-Para subir una versión nueva a AWS (ECR con las etiquetas `latest` y `X.Y.Z`, y redespliegue en ECS) sigue [deploy/ecs/PUBLICAR-IMAGEN-ECR.md](deploy/ecs/PUBLICAR-IMAGEN-ECR.md).
+Subir una versión nueva a AWS es automático: cada merge a `main` construye la imagen y la despliega en ECS (sección [CI/CD](#cicd)). El procedimiento manual queda como respaldo en [deploy/ecs/PUBLICAR-IMAGEN-ECR.md](deploy/ecs/PUBLICAR-IMAGEN-ECR.md).
 
 Cada módulo todavía puede arrancarse solo, como servicio, con su JAR `-boot` y su puerto propio (tabla siguiente y `scripts/run-local.ps1`).
 
@@ -48,7 +52,7 @@ Cada módulo todavía puede arrancarse solo, como servicio, con su JAR `-boot` y
 | legacy | 8086 | Historial del sistema anterior, leído a través de su capa anticorrupción. |
 | insights | 8087 | Quién vio un recurso, quién fue rechazado y los indicadores de uso. |
 
-El módulo `shared` es el núcleo de plataforma: reloj, unidad de trabajo, outbox, inbox, serialización de eventos y seguridad. No atiende un caso de uso. `identity-api` es el único contrato Java entre servicios: el cliente con el que episodio y legado piden autorización. `architecture` no se despliega; corre las reglas de ArchUnit sobre los JAR de los demás.
+El módulo `shared` es el núcleo de plataforma: reloj, unidad de trabajo, outbox, inbox, serialización de eventos y seguridad. No atiende un caso de uso. `identity-api` es el único contrato Java entre servicios: el cliente con el que episodio y legado piden autorización. `architecture` no se despliega; corre Spring Modulith y ArchUnit sobre los JAR de los demás.
 
 ## Dentro de cada servicio
 
@@ -59,13 +63,36 @@ com.redsaludandina.<servicio>.internal.domain              modelo y reglas
 com.redsaludandina.<servicio>.internal.infrastructure      persistencia, mensajería, ACL
 ```
 
-La API puede llamar a la aplicación. No puede depender del dominio ni de la infraestructura. El dominio no usa Spring ni JPA. La aplicación no usa Spring, JPA ni infraestructura. Otro servicio solo puede depender de `com.redsaludandina.identity.api.client`.
+La API puede llamar a la aplicación. No puede depender del dominio ni de la infraestructura. El dominio no usa Spring ni JPA. La aplicación no usa Spring, JPA ni infraestructura. Otro módulo solo puede usar lo que este expone como interfaz con nombre y aquel declaró (siguiente sección).
 
 El JAR ejecutable lleva el clasificador `boot`. El JAR sin clasificador es el que compilan los demás módulos y el que lee ArchUnit.
 
 ```
 java -jar identity/target/identity-0.0.1-SNAPSHOT-boot.jar --spring.profiles.active=local
 ```
+
+## Límites entre módulos (Spring Modulith)
+
+Para Spring Modulith cada subpaquete directo de `com.redsaludandina` es un **módulo**. Cada uno declara en su `package-info.java` con quién puede hablar, y lo que expone se marca con `@NamedInterface`:
+
+```java
+@ApplicationModule(
+        displayName = "Episodio clínico",
+        allowedDependencies = {
+                "shared :: domain", "shared :: application", "shared :: cqrs", "shared :: messaging",
+                "shared :: events", "shared :: messaging-infrastructure", "shared :: outbox", "shared :: web",
+                "identity :: client"
+        })
+package com.redsaludandina.episode;
+```
+
+- **`shared` no es abierto.** Expone nueve interfaces con nombre: bloques de dominio y aplicación (`domain`, `application`, `cqrs`, `messaging`), el Lenguaje Publicado (`events`) y la infraestructura común (`messaging-infrastructure`, `outbox`, `inbox`, `web`). La configuración de AWS y el cableado interno no los puede usar nadie más.
+- **Identidad publica solo `identity :: client`**, el cliente de `POST /api/access-checks`. Lo usan episodio y legado.
+- Ningún módulo puede depender de `legacy`, y `shared` no puede depender de ningún módulo.
+
+El porqué de esta división (cómo lo hacen Shopify, Kamil Grzybek y la guía del patrón Shared Kernel) está en el [ADR-005](docs/adr/ADR-005-spring-modulith.md).
+
+Los diagramas de `docs/modulith/` (`components.puml` con todos los módulos, `module-<nombre>.puml` y `module-<nombre>.adoc` por módulo) los regenera `mvn test`. Si cambian los límites, el diagrama cambia en el mismo PR.
 
 ## Cómo se hablan
 
@@ -125,11 +152,51 @@ Identidad tiene que estar arriba antes de que episodio o legado autoricen. Si un
 mvn test
 ```
 
-Cada módulo trae sus pruebas de dominio. `architecture` revisa, sobre los JAR ya compilados, que la API no vea el interior, que un servicio no dependa de otro, que el dominio sea puro, que las consultas no escriban y que la capa anticorrupción no salga de legado.
+Cada módulo trae sus pruebas de dominio. `architecture` trabaja **por módulos, no por paquetes**: todas sus reglas salen del modelo de Spring Modulith (`Modules`), así que ninguna prueba repite a mano la lista de contextos y un módulo nuevo queda cubierto solo.
+
+| Prueba | Qué revisa |
+| --- | --- |
+| `ModularityTest` | `ApplicationModules.verify()`: sin ciclos, sin usar el interior de otro módulo y solo dependencias declaradas. |
+| `ModuleImportsTest` | Lee los `import` del código fuente y resuelve cada uno al módulo dueño del tipo. Si cruza de módulo, el tipo debe estar en una interfaz con nombre declarada. Atrapa constantes copiadas por el compilador (`import static`) e imports con comodín, que el bytecode no muestra. |
+| `CqrsAndHexagonalTest` | Por módulo: dominio puro, aplicación sin frameworks, la API no ve el interior, entidades JPA en infraestructura y las interfaces con nombre no filtran tipos internos. Además, CQRS: los comandos no devuelven datos y las consultas no tocan el lado de escritura. |
+| `AntiCorruptionLayerTest` | La capa anticorrupción no sale de legado y ningún módulo depende de legado. |
+| `ModuleDocumentationTest` | Regenera `docs/modulith/`. |
 
 Checkstyle corta el build si un método supera complejidad ciclomática 5.
 
 Postman está en `postman/`. Se importan por separado la colección `RedSalud-Andina.postman_collection.json` y el entorno `RedSalud-Andina-local.postman_environment.json`. El entorno seleccionado aporta la URL de cada servicio. La colección se ejecuta en orden, con los siete procesos en marcha. Las peticiones que dependen de un evento esperan `relayWaitMs` (5 s).
+
+## CI/CD
+
+Todo cambio entra a `main` por pull request. `main` está protegida: no se puede hacer merge hasta que pasan los tres checks del CI, y no se permite `push --force`.
+
+```
+PR a main ──► CI ─┬─ Pruebas de los modulos              (dominio, Checkstyle, arranque del monolito)
+                  ├─ Arquitectura (Spring Modulith + ArchUnit)   (límites entre módulos, capas, docs/modulith)
+                  └─ Imagen Docker                        (el Dockerfile construye)
+                         │ los tres en verde
+merge a main ──► CD ──► CI otra vez ──► imagen a ECR (<sha> + latest) ──► revisión nueva de la
+                         definición de tarea (imagen por digest) ──► ECS rolling update ──► smoke test
+```
+
+**Arquitectura como puerta de entrada.** El check de arquitectura corre `ModularityTest`, `ModuleImportsTest` y las reglas de capas por módulo. Un PR que acopla un módulo con el interior de otro, que usa un módulo sin declararlo o que rompe la pureza del dominio no puede entrar. También falla si los límites cambiaron y el PR no trae los diagramas de `docs/modulith` regenerados.
+
+**El clúster carga solo la última versión.** ECS no vuelve a leer `latest` por su cuenta, así que el CD no depende de esa etiqueta: registra una revisión nueva de [`deploy/ecs/task-definition.json`](deploy/ecs/task-definition.json) con la imagen fijada por su digest (`…@sha256:…`) y actualiza el servicio `Monolito-service-u80loyl8`. Así cada revisión dice exactamente qué imagen corre. Si la tarea nueva no queda sana detrás del ALB, el *circuit breaker* del servicio vuelve solo a la revisión anterior y el workflow falla.
+
+| Quiero… | Cómo |
+| --- | --- |
+| Desplegar | Merge del PR a `main`. Tarda unos minutos; el avance se ve en **Actions → CD**. |
+| Marcar una versión oficial | `git tag v1.1.0` sobre un commit de `main` ya desplegado y `git push origin v1.1.0`. La imagen de ese commit recibe la etiqueta `1.1.0` en ECR, sin reconstruirla. |
+| Volver a una versión anterior | **Actions → CD → Run workflow**, con la etiqueta de la imagen (SHA completo del commit o `X.Y.Z`). |
+| Cambiar CPU, memoria o variables del contenedor | Editar `deploy/ecs/task-definition.json` en un PR; el siguiente despliegue la registra. |
+
+**Seguridad.** GitHub no guarda llaves de AWS. El job de despliegue pide un token OIDC y asume el rol `github-actions-redsalud-deploy`, que solo acepta el environment `production` de este repositorio. Ese environment solo admite `main` y los tags `v*`. El rol solo puede subir imágenes a `redsalud-andina-b` y actualizar el servicio del monolito: otro clúster, otro repositorio o borrar recursos quedan negados. La configuración que no es secreta (región, clúster, servicio, URL) son *variables* del repositorio. El rol se crea o actualiza con:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\iam\setup-github-oidc.ps1
+```
+
+Dependabot propone cada semana actualizaciones de las acciones, de Maven y de la imagen base, y cada una pasa por el mismo CI.
 
 ## Datos
 
@@ -143,6 +210,7 @@ El perfil `aws` no trae valores por defecto: la URL de Aurora, las colas, el buc
 - [ADR-002](docs/adr/ADR-002-acl-legado.md) — el legado se lee por un puerto; solo su adaptador conoce el sistema anterior.
 - [ADR-003](docs/adr/ADR-003-idempotencia-y-conflictos.md) — la clave de idempotencia sobrevive al reinicio y el conflicto clínico conserva los dos valores.
 - [ADR-004](docs/adr/ADR-004-auditoria.md) — toda lectura y toda denegación se pueden consultar.
+- [ADR-005](docs/adr/ADR-005-spring-modulith.md) — límites por módulo con Spring Modulith y un núcleo compartido con interfaces con nombre.
 
 La consulta SQL del reporte está en `docs/audit/quien-vio.sql`. Corre contra la base del servicio insights. Un ejemplo de la respuesta HTTP está en `docs/audit/salida-ejemplo.txt`.
 

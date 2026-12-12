@@ -1,0 +1,188 @@
+# Entrega continua del monolito a AWS (ECR + ECS Fargate).
+#
+# - push a main      -> corre el CI completo, construye la imagen, la sube a ECR con las etiquetas
+#                       <sha del commit> y latest, registra una revision nueva de la definicion de tarea
+#                       con la imagen fijada por digest y actualiza el servicio. El cluster queda con la
+#                       ultima version sin pasos manuales.
+# - tag vX.Y.Z       -> agrega la etiqueta X.Y.Z a la imagen ya publicada de ese commit (no reconstruye:
+#                       la version oficial es exactamente el artefacto que ya se probo y desplego).
+# - ejecucion manual -> rollback: vuelve a desplegar una imagen anterior por su etiqueta (sha o X.Y.Z).
+#
+# GitHub no guarda llaves de AWS: el job asume por OIDC el rol github-actions-redsalud-deploy, que solo
+# acepta el environment "production" de este repositorio (deploy/iam/).
+name: CD
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Rollback: etiqueta de la imagen a desplegar (SHA completo del commit o X.Y.Z)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Un solo despliegue a la vez y sin cancelar el que esta en curso: cancelar a mitad de un rolling update
+# dejaria el servicio en un estado intermedio.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+  ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+  ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+  ECS_CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
+  TASK_DEFINITION_FILE: deploy/ecs/task-definition.json
+  HEALTH_URL: ${{ vars.APP_URL }}/actuator/health
+
+jobs:
+  ci:
+    name: CI
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Publicar imagen y desplegar en ECS
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Credenciales temporales de AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Iniciar sesion en ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v4
+
+      # provenance: false evita las entradas sin etiqueta (atestaciones) que Docker sube a ECR.
+      - name: Construir y subir la imagen (sha + latest)
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: |
+            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+            ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Desplegar la imagen nueva
+        uses: ./.github/actions/deploy-ecs
+        with:
+          image: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}@${{ steps.build.outputs.digest }}
+          task-definition-file: ${{ env.TASK_DEFINITION_FILE }}
+          container-name: ${{ env.ECS_CONTAINER_NAME }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
+          health-url: ${{ env.HEALTH_URL }}
+
+  release:
+    name: Marcar version en ECR
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Credenciales temporales de AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Agregar la etiqueta de version a la imagen del commit
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::El tag $TAG_NAME no sigue el formato vX.Y.Z"
+            exit 1
+          fi
+          version="${TAG_NAME#v}"
+          image=$(aws ecr batch-get-image --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$COMMIT_SHA" --query 'images[0]' --output json)
+          if [ "$image" = "null" ]; then
+            echo "::error::No hay imagen publicada para el commit $COMMIT_SHA. Etiqueta un commit que ya paso por main."
+            exit 1
+          fi
+          aws ecr put-image --repository-name "$ECR_REPOSITORY" --image-tag "$version" \
+            --image-manifest "$(jq -r '.imageManifest' <<< "$image")" \
+            --image-manifest-media-type "$(jq -r '.imageManifestMediaType' <<< "$image")" > /dev/null
+          echo "Imagen $COMMIT_SHA etiquetada como $version"
+
+  rollback:
+    name: Rollback a una imagen anterior
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Credenciales temporales de AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Iniciar sesion en ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Resolver la imagen pedida a su digest
+        id: image
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          if [[ ! "$IMAGE_TAG" =~ ^([0-9a-f]{40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::La etiqueta debe ser el SHA completo de un commit o una version X.Y.Z"
+            exit 1
+          fi
+          digest=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$IMAGE_TAG" --query 'imageDetails[0].imageDigest' --output text)
+          echo "Desplegando $IMAGE_TAG ($digest)"
+          echo "uri=$REGISTRY/$ECR_REPOSITORY@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Desplegar la imagen anterior
+        uses: ./.github/actions/deploy-ecs
+        with:
+          image: ${{ steps.image.outputs.uri }}
+          task-definition-file: ${{ env.TASK_DEFINITION_FILE }}
+          container-name: ${{ env.ECS_CONTAINER_NAME }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          service: ${{ env.ECS_SERVICE }}
+          health-url: ${{ env.HEALTH_URL }}

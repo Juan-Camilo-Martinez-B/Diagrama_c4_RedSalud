@@ -10,7 +10,7 @@
     </parent>
     <artifactId>architecture</artifactId>
     <name>Reglas de arquitectura</name>
-    <description>ArchUnit comprueba la API, el interior de cada servicio, CQRS y la capa anticorrupción.</description>
+    <description>Spring Modulith verifica los límites entre módulos y ArchUnit, las capas dentro de cada módulo (CQRS, hexagonal y capa anticorrupción).</description>
     <dependencies>
         <dependency>
             <groupId>com.redsaludandina</groupId>
@@ -74,6 +74,12 @@
         <dependency>
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Spring Modulith: modelo de modulos (ApplicationModules), verify() y Documenter. -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
 

@@ -21,7 +21,7 @@ El único contrato Java entre servicios es `identity-api`, el cliente de `POST /
 
 El resto de la colaboración es por eventos del lenguaje publicado. En local cada outbox hace `POST /api/events` a los suscriptores. En AWS el mismo outbox publica en SQS FIFO. El dominio no elige el transporte.
 
-ArchUnit, en el módulo `architecture`, rompe el build si la API depende del dominio o de la infraestructura, si un servicio usa el interior de otro, si el dominio depende de Spring o JPA, si una consulta toca el lado de escritura, o si la capa anticorrupción sale de legado.
+ArchUnit, en el módulo `architecture`, rompe el build si la API depende del dominio o de la infraestructura, si un servicio usa el interior de otro, si el dominio depende de Spring o JPA, si una consulta toca el lado de escritura, o si la capa anticorrupción sale de legado. Desde el [ADR-005](ADR-005-spring-modulith.md), los límites entre módulos los verifica Spring Modulith a partir de las dependencias que cada módulo declara, y ArchUnit se queda con las capas internas.
 
 ## Consecuencias
 

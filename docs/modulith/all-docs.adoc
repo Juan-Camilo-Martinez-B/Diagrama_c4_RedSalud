@@ -1,0 +1,35 @@
+== Modules
+plantuml::components.puml[,,format=svg]
+
+== Núcleo compartido
+plantuml::module-shared.puml[,,format=svg]
+include::module-shared.adoc[]
+
+== Identidad y acceso
+plantuml::module-identity.puml[,,format=svg]
+include::module-identity.adoc[]
+
+== Analítica y auditoría
+plantuml::module-insights.puml[,,format=svg]
+include::module-insights.adoc[]
+
+== Prescripción
+plantuml::module-prescription.puml[,,format=svg]
+include::module-prescription.adoc[]
+
+== Remisión
+plantuml::module-referral.puml[,,format=svg]
+include::module-referral.adoc[]
+
+== Agenda
+plantuml::module-scheduling.puml[,,format=svg]
+include::module-scheduling.adoc[]
+
+== Episodio clínico
+plantuml::module-episode.puml[,,format=svg]
+include::module-episode.adoc[]
+
+== Historial del legado
+plantuml::module-legacy.puml[,,format=svg]
+include::module-legacy.adoc[]
+

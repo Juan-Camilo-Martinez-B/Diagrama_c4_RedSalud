@@ -1,0 +1,110 @@
+# Integracion continua: decide si un pull request puede entrar a main.
+#
+# Tres verificaciones independientes, cada una es un check obligatorio en la proteccion de main:
+#   1. Pruebas de los modulos: dominio, aplicacion, Checkstyle y arranque del monolito.
+#   2. Arquitectura: Spring Modulith (limites entre modulos, imports por modulo) y ArchUnit (capas
+#      dentro de cada modulo). Es la que protege la alta cohesion y el bajo acoplamiento.
+#   3. Imagen Docker: el Dockerfile sigue construyendo.
+#
+# El workflow de CD lo reutiliza (workflow_call) antes de publicar la imagen, asi main nunca despliega
+# algo que no paso estas mismas pruebas.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Un push nuevo al mismo PR cancela la ejecucion anterior. Llamado desde CD, cada ejecucion es unica.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  module-tests:
+    name: Pruebas de los modulos
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Compilar, Checkstyle y pruebas de cada modulo
+        run: mvn -B -ntp verify -pl '!architecture'
+
+      - name: Guardar reportes de pruebas
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reportes-pruebas-modulos
+          path: '**/target/surefire-reports/'
+          retention-days: 7
+
+  architecture:
+    name: Arquitectura (Spring Modulith + ArchUnit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Compilar los modulos que revisa la arquitectura
+        run: mvn -B -ntp install -DskipTests -pl architecture -am
+
+      - name: Verificar limites entre modulos y capas internas
+        run: mvn -B -ntp verify -pl architecture
+
+      # ModuleDocumentationTest regenera docs/modulith. Si los limites cambiaron y el PR no trae los
+      # diagramas nuevos, la documentacion quedaria desactualizada: se rechaza.
+      - name: Diagramas de modulos al dia
+        run: |
+          if ! git diff --exit-code --stat -- docs/modulith; then
+            echo "::error::docs/modulith no coincide con el codigo. Ejecuta 'mvn test' y sube los diagramas regenerados."
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain -- docs/modulith)" ]; then
+            git status --porcelain -- docs/modulith
+            echo "::error::Hay diagramas nuevos en docs/modulith sin subir. Ejecuta 'mvn test' y agregalos al PR."
+            exit 1
+          fi
+
+      - name: Guardar reportes de arquitectura
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reportes-arquitectura
+          path: architecture/target/surefire-reports/
+          retention-days: 7
+
+  docker-image:
+    name: Imagen Docker
+    # En CD la imagen se construye y se publica en el job de despliegue; aqui solo se valida en los PR.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Construir la imagen del monolito (sin publicar)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
