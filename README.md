@@ -208,7 +208,34 @@ Dependabot propone cada semana actualizaciones de las acciones, de Maven y de la
 
 Cada servicio es dueño de su esquema (`identity`, `scheduling`, `episode`, `prescription`, `referral`, `legacy`, `insights`). Flyway guarda su historial dentro de ese esquema, así varios servicios pueden compartir una base Aurora sin pisarse. En local cada proceso usa su propia base H2.
 
-El perfil `aws` no trae valores por defecto: la URL de Aurora, las colas, el bucket de auditoría, la retención y el user pool de Cognito entran por variables de entorno.
+El monolito tiene tres perfiles:
+
+| Perfil | Base de datos | Eventos, farmacia, auditoría, seguridad | Dónde se usa |
+| --- | --- | --- | --- |
+| `local` | H2 en memoria | En proceso, sin Cognito | Desarrollo y pruebas |
+| `aurora` | Aurora PostgreSQL | En proceso, sin Cognito | La tarea ECS actual (`ClusterMonolito`) |
+| `aws` | Aurora PostgreSQL | SQS, S3 Object Lock y Cognito | Cuando existan esos recursos |
+
+Los perfiles `aurora` y `aws` no traen valores por defecto: si falta una variable, la aplicación no arranca en vez de caer en H2 sin avisar.
+
+### Aurora en ECS
+
+La tarea se conecta al clúster `diplomado-aurora` (base `appdb`) con TLS (`sslmode=require`). Toda la configuración vive en [`deploy/ecs/task-definition.json`](deploy/ecs/task-definition.json) y la aplica el CD; un cambio hecho a mano en la consola lo borra el siguiente despliegue.
+
+- `REDSALUD_DB_URL` va en `environment`. El usuario y la contraseña van en `secrets` y salen del secreto `redsalud-andina/aurora` de Secrets Manager. Nunca están en el repositorio ni en la definición de tarea.
+- El rol `ecsTaskExecutionRole` solo puede leer ese secreto ([`deploy/iam/ecs-execution-aurora-secret-policy.json`](deploy/iam/ecs-execution-aurora-secret-policy.json), política en línea `read-aurora-secret`).
+- Aurora Serverless v2 se pausa sin conexiones y tarda unos 15 s en reanudar; Hikari reintenta la primera conexión hasta 2 minutos.
+- Flyway crea un esquema por módulo. Con el perfil `aurora` también aplica los usuarios de ejemplo de `identity`, porque sin Cognito son la forma de autenticarse en la demo.
+
+**Rotar la contraseña.** El secreto no rota solo: la tarea lee la contraseña al arrancar y una rotación automática dejaría a la tarea en curso sin poder abrir conexiones nuevas. Para rotarla, genera una contraseña nueva en el secreto, aplícala al clúster y fuerza un despliegue; la contraseña nunca se imprime:
+
+```powershell
+$pw = aws secretsmanager get-random-password --password-length 40 --exclude-punctuation --query RandomPassword --output text
+aws secretsmanager put-secret-value --secret-id redsalud-andina/aurora --secret-string (@{username = "postgres"; password = $pw} | ConvertTo-Json -Compress)
+aws rds modify-db-cluster --db-cluster-identifier diplomado-aurora --master-user-password $pw --apply-immediately
+Remove-Variable pw
+aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80loyl8 --force-new-deployment
+```
 
 ## Decisiones
 

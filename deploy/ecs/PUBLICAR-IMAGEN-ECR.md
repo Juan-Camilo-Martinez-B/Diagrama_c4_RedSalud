@@ -230,6 +230,7 @@ Para pausarlo, **no detengas la tarea**: el servicio la relanzaría. Baja el ser
 aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80loyl8 --desired-count 0 --region us-east-1
 ```
 
-Para encenderlo, `--desired-count 1`. Con el perfil `local` los datos viven en memoria: al apagar la
-tarea se pierden y al encenderla vuelven los datos de ejemplo. El balanceador sigue cobrando aunque el
+Para encenderlo, `--desired-count 1`. La tarea usa el perfil `aurora`: los datos viven en Aurora y se
+conservan al apagarla. Aurora Serverless v2 se pausa sola sin conexiones y la primera tarea tarda unos
+segundos más en arrancar mientras reanuda. El balanceador sigue cobrando aunque el
 servicio esté en 0.
