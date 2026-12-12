@@ -40,6 +40,8 @@ env:
   ECS_CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
   TASK_DEFINITION_FILE: deploy/ecs/task-definition.json
   HEALTH_URL: ${{ vars.APP_URL }}/actuator/health
+  # El ALB usa un certificado autofirmado; el smoke test solo confia en este (ver deploy/ecs/).
+  ALB_CERTIFICATE: deploy/ecs/alb-certificate.pem
 
 jobs:
   ci:
@@ -100,6 +102,7 @@ jobs:
           cluster: ${{ env.ECS_CLUSTER }}
           service: ${{ env.ECS_SERVICE }}
           health-url: ${{ env.HEALTH_URL }}
+          ca-certificate: ${{ env.ALB_CERTIFICATE }}
 
   release:
     name: Marcar version en ECR
@@ -186,3 +189,4 @@ jobs:
           cluster: ${{ env.ECS_CLUSTER }}
           service: ${{ env.ECS_SERVICE }}
           health-url: ${{ env.HEALTH_URL }}
+          ca-certificate: ${{ env.ALB_CERTIFICATE }}
