@@ -91,4 +91,13 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <dependencies>
+        <!-- Solo anotaciones (@ApplicationModule, @NamedInterface): cada módulo declara sus límites en su
+             package-info. No agrega comportamiento en tiempo de ejecución. -->
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-api</artifactId>
+        </dependency>
+    </dependencies>
 </project>

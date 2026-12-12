@@ -87,7 +87,7 @@ class CqrsAndHexagonalTest {
     @Test
     @DisplayName("El dominio es puro: ni Spring, ni JPA, ni otras capas")
     void domainIsPure() {
-        noClasses().that().resideInAPackage("..domain..")
+        noClasses().that().resideInAPackage("..domain..").and().doNotHaveSimpleName("package-info")
                 .should().dependOnClassesThat().resideInAnyPackage("org.springframework..", "jakarta..",
                         "..application..", "..infrastructure..")
                 .check(classes);
@@ -96,7 +96,7 @@ class CqrsAndHexagonalTest {
     @Test
     @DisplayName("La aplicación no depende de frameworks ni de infraestructura")
     void applicationIsFrameworkFree() {
-        noClasses().that().resideInAPackage("..application..")
+        noClasses().that().resideInAPackage("..application..").and().doNotHaveSimpleName("package-info")
                 .should().dependOnClassesThat().resideInAnyPackage("org.springframework..", "jakarta..",
                         "..infrastructure..")
                 .check(classes);
