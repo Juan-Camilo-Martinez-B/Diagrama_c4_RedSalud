@@ -11,6 +11,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.redsaludandina.tools.cognito.ProvisionerProperties.GroupSpec;
+import java.util.Arrays;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -19,14 +21,17 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminListGroupsForUserResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminSetUserPasswordRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolClientRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolClientResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ExplicitAuthFlowsType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.GroupType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUserPoolClientsResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUserPoolsResponse;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.ResourceNotFoundException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotFoundException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolClientDescription;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolDescriptionType;
@@ -37,7 +42,8 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolDes
 class ProvisioningRunnerTest {
 
     private static final ProvisionerProperties PROPERTIES = new ProvisionerProperties("us-east-1", "pool", "api",
-            "secret", List.of("med-1", "pac-1"), Duration.ofMinutes(60), Duration.ofHours(24));
+            "secret", List.of(new GroupSpec("medicos-rurales", "Médicos", 20), new GroupSpec("pacientes", "Pacientes", 50)),
+            Map.of("med-1", "medicos-rurales", "pac-1", "pacientes"), Duration.ofMinutes(60), Duration.ofHours(24));
 
     private final CognitoIdentityProviderClient cognito = mock(CognitoIdentityProviderClient.class);
     private final PasswordVault vault = mock(PasswordVault.class);
@@ -51,9 +57,14 @@ class ProvisioningRunnerTest {
         when(cognito.createUserPoolClient(any(Consumer.class))).thenReturn(
                 CreateUserPoolClientResponse.builder().userPoolClient(client -> client.clientId("client-new")).build());
         when(cognito.adminGetUser(any(Consumer.class))).thenThrow(UserNotFoundException.builder().build());
+        when(cognito.getGroup(any(Consumer.class))).thenThrow(ResourceNotFoundException.builder().build());
+        groupsOfUser();
         when(vault.load("secret")).thenReturn(new TreeMap<>());
 
         runner().run(null);
+
+        verify(cognito, times(2)).createGroup(any(Consumer.class));
+        verify(cognito, times(2)).adminAddUserToGroup(any(Consumer.class));
 
         CreateUserPoolRequest pool = captured(CreateUserPoolRequest.class, "createUserPool");
         assertThat(pool.adminCreateUserConfig().allowAdminCreateUserOnly()).isTrue();
@@ -73,9 +84,12 @@ class ProvisioningRunnerTest {
         clientsListed(UserPoolClientDescription.builder().clientId("client-old").clientName("api").build());
         when(vault.load("secret")).thenReturn(new TreeMap<>(Map.of("med-1", "Stored-1!aaaaaaaaaaaaaaa",
                 "pac-1", "Stored-2!aaaaaaaaaaaaaaa")));
+        groupsOfUser();
 
         runner().run(null);
 
+        verify(cognito, never()).createGroup(any(Consumer.class));
+        verify(cognito, times(2)).updateGroup(any(Consumer.class));
         verify(cognito, never()).createUserPool(any(Consumer.class));
         verify(cognito, never()).createUserPoolClient(any(Consumer.class));
         verify(cognito, never()).adminCreateUser(any(Consumer.class));
@@ -83,6 +97,36 @@ class ProvisioningRunnerTest {
         AdminSetUserPasswordRequest password = capturedPasswords().getFirst();
         assertThat(password.userPoolId()).isEqualTo("us-east-1_old");
         assertThat(password.permanent()).isTrue();
+    }
+
+    @Test
+    void aUserMovedToAnotherGroupLeavesTheOldOne() {
+        GroupProvisioner groups = new GroupProvisioner(cognito);
+        groupsOfUser("pacientes");
+
+        groups.ensureMembership("pool-id", "med-1", "medicos-rurales");
+
+        verify(cognito).adminAddUserToGroup(any(Consumer.class));
+        verify(cognito).adminRemoveUserFromGroup(any(Consumer.class));
+    }
+
+    @Test
+    void aUserAlreadyInItsGroupIsLeftAlone() {
+        GroupProvisioner groups = new GroupProvisioner(cognito);
+        groupsOfUser("medicos-rurales");
+
+        groups.ensureMembership("pool-id", "med-1", "medicos-rurales");
+
+        verify(cognito, never()).adminAddUserToGroup(any(Consumer.class));
+        verify(cognito, never()).adminRemoveUserFromGroup(any(Consumer.class));
+    }
+
+    @Test
+    void aUserInAnUnknownGroupIsRejected() {
+        assertThatThrownBy(() -> new ProvisionerProperties("us-east-1", "pool", "api", "secret",
+                List.of(new GroupSpec("pacientes", "Pacientes", 50)), Map.of("med-1", "medicos"),
+                Duration.ofMinutes(60), Duration.ofHours(24)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("medicos");
     }
 
     @Test
@@ -95,8 +139,15 @@ class ProvisioningRunnerTest {
     }
 
     private ProvisioningRunner runner() {
-        return new ProvisioningRunner(PROPERTIES, new UserPoolProvisioner(cognito), new DemoUserProvisioner(cognito),
-                vault, new DemoPasswords());
+        return new ProvisioningRunner(PROPERTIES, new UserPoolProvisioner(cognito), new GroupProvisioner(cognito),
+                new DemoUserProvisioner(cognito), vault, new DemoPasswords());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void groupsOfUser(String... groups) {
+        when(cognito.adminListGroupsForUser(any(Consumer.class))).thenReturn(AdminListGroupsForUserResponse.builder()
+                .groups(Arrays.stream(groups).map(name -> GroupType.builder().groupName(name).build()).toList())
+                .build());
     }
 
     @SuppressWarnings("unchecked")

@@ -1,0 +1,80 @@
+# Aprovisionador del user pool de Cognito. Se ejecuta con:
+#   java -jar tools/cognito-provisioner/target/cognito-provisioner.jar
+# Cualquier valor se sobrescribe con --provisioner.<propiedad>=... o con variables de entorno.
+spring:
+  application:
+    name: cognito-provisioner
+  main:
+    web-application-type: none
+    banner-mode: off
+
+provisioner:
+  region: ${REDSALUD_AWS_REGION:us-east-1}
+  pool-name: redsalud-andina-monolith
+  client-name: redsalud-andina-api
+  passwords-secret: redsalud-andina/cognito-demo-users
+  access-token-validity: 60m
+  refresh-token-validity: 24h
+
+  # Un grupo por actor del caso de negocio. Viajan en el claim cognito:groups del access token y cada
+  # endpoint declara con @PreAuthorize cuáles acepta. La precedencia solo ordena los grupos en Cognito.
+  groups:
+    - name: pacientes
+      description: "Pacientes: su propia historia y la videoconsulta (RF-01, RF-03)"
+      precedence: 50
+    - name: medicos-rurales
+      description: "Médicos rurales de los 14 centros: agenda, episodios, adjuntos, modo degradado (RF-02, RF-04, RF-09)"
+      precedence: 20
+    - name: especialistas
+      description: "Especialistas itinerantes: agenda, receta electrónica, historial del legado (RF-03, RF-05, RF-06)"
+      precedence: 10
+    - name: gestores-red
+      description: "Gestores de red: interconsultas, alertas e indicadores, sin acceso clínico (RF-07, RF-10)"
+      precedence: 30
+    - name: auditores
+      description: "Auditoría: registro de accesos a datos clínicos, sin acceso clínico (RF-08)"
+      precedence: 40
+    - name: administrativos
+      description: "Personal administrativo: sin acceso clínico; sus intentos quedan auditados"
+      precedence: 60
+
+  # username (= id en identity.user_account) -> grupo. Los perfiles de identity están en
+  # identity/src/main/resources/db/local/identity; una prueba verifica que ambos catálogos coincidan.
+  users:
+    med-1: medicos-rurales
+    med-2: medicos-rurales
+    med-3: medicos-rurales
+    med-4: medicos-rurales
+    med-5: medicos-rurales
+    med-6: medicos-rurales
+    med-7: medicos-rurales
+    med-8: medicos-rurales
+    med-9: medicos-rurales
+    med-10: medicos-rurales
+    med-11: medicos-rurales
+    med-12: medicos-rurales
+    med-13: medicos-rurales
+    med-14: medicos-rurales
+    esp-1: especialistas
+    esp-2: especialistas
+    esp-3: especialistas
+    esp-4: especialistas
+    esp-5: especialistas
+    esp-6: especialistas
+    esp-7: especialistas
+    esp-8: especialistas
+    esp-9: especialistas
+    pac-1: pacientes
+    pac-2: pacientes
+    pac-3: pacientes
+    pac-4: pacientes
+    pac-5: pacientes
+    pac-6: pacientes
+    pac-7: pacientes
+    pac-8: pacientes
+    pac-9: pacientes
+    pac-10: pacientes
+    ges-1: gestores-red
+    ges-2: gestores-red
+    aud-1: auditores
+    admin-1: administrativos

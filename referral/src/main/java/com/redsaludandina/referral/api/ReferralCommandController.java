@@ -5,6 +5,7 @@ import com.redsaludandina.referral.internal.application.command.RequestReferralC
 import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.ClinicalId;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -35,6 +36,7 @@ public class ReferralCommandController {
                                   String specialty, String reason) {
     }
 
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales', 'GROUP_gestores-red')")
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void request(@RequestBody RequestReferralRequest request) {
@@ -43,6 +45,7 @@ public class ReferralCommandController {
                 request.specialty(), request.reason()));
     }
 
+    @PreAuthorize("hasAnyAuthority('GROUP_gestores-red', 'GROUP_especialistas')")
     @PostMapping("/{referralId}/closure")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void close(@PathVariable String referralId) {

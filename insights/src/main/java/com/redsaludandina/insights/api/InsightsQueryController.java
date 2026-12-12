@@ -6,6 +6,7 @@ import com.redsaludandina.insights.internal.application.query.UsageIndicatorView
 import com.redsaludandina.insights.internal.application.query.WhoAccessedQuery;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -31,6 +32,7 @@ public class InsightsQueryController {
      * GET /insights/access-log?resource=episode/... — quién leyó, quién fue rechazado y qué conflicto se
      * fusionó (ADR-004). La misma pregunta en SQL está en docs/audit/quien-vio.sql.
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_auditores')")
     @GetMapping("/insights/access-log")
     List<AccessLogLine> accessLog(@RequestParam String resource) {
         return whoAccessed.handle(new WhoAccessedQuery(resource));
@@ -39,6 +41,7 @@ public class InsightsQueryController {
     /**
      * GET /insights/indicators/{centro}/{yyyy-MM} — conteos y promedios del centro en el mes.
      */
+    @PreAuthorize("hasAnyAuthority('GROUP_gestores-red')")
     @GetMapping("/insights/indicators/{centerId}/{period}")
     UsageIndicatorView indicator(@PathVariable String centerId, @PathVariable String period) {
         return getUsageIndicator.handle(new GetUsageIndicatorQuery(centerId, period));

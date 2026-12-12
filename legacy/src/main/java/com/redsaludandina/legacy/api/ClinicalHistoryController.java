@@ -12,6 +12,7 @@ import com.redsaludandina.shared.infrastructure.web.Headers;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,6 +45,7 @@ public class ClinicalHistoryController {
      * GET /legacy/history/{patientId}?centerId=&reason= — responde el historial canónico con el encabezado
      * X-Data-Freshness (vigente o no, cuándo se obtuvo y cuándo caduca).
      */
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/legacy/history/{patientId}")
     ResponseEntity<ClinicalHistoryView> history(@PathVariable String patientId, @RequestParam String centerId,
                                                 @RequestParam String reason, @AuthenticatedUser String userId) {

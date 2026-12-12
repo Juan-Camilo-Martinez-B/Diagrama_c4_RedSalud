@@ -57,6 +57,17 @@ class RoleTest {
     }
 
     @Test
+    void networkManagersAndAuditorsNeverReadClinicalData() {
+        User manager = new User("ges-1", Role.NETWORK_MANAGER, new AccessAttributes(null, null, Set.of()));
+        User auditor = new User("aud-1", Role.AUDITOR, new AccessAttributes(null, null, Set.of()));
+
+        assertThat(allowed(manager, EPISODE)).isFalse();
+        assertThat(POLICY.evaluate(Optional.of(manager), EPISODE).reason()).contains("gestor de red");
+        assertThat(allowed(auditor, EPISODE)).isFalse();
+        assertThat(POLICY.evaluate(Optional.of(auditor), EPISODE).reason()).contains("auditor");
+    }
+
+    @Test
     void aUserWithoutProfileIsDeniedAndIncompleteProfilesAreInvalid() {
         assertThat(POLICY.evaluate(Optional.empty(), EPISODE).allowed()).isFalse();
         assertThatThrownBy(() -> new User("med-9", Role.RURAL_DOCTOR, new AccessAttributes(null, null, Set.of())))

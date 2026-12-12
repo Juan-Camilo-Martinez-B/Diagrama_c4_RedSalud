@@ -4,6 +4,7 @@ import com.redsaludandina.scheduling.internal.application.query.AvailableSlotVie
 import com.redsaludandina.scheduling.internal.application.query.ListAvailableSlotsQuery;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
 import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +23,7 @@ public class SchedulingQueryController {
         this.listAvailableSlots = listAvailableSlots;
     }
 
+    @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales', 'GROUP_especialistas', 'GROUP_gestores-red')")
     @GetMapping("/scheduling/slots")
     List<AvailableSlotView> available(@RequestParam String specialistId) {
         return listAvailableSlots.handle(new ListAvailableSlotsQuery(specialistId));

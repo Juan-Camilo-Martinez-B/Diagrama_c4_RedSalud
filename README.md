@@ -135,7 +135,7 @@ $env:Path = "$env:JAVA_HOME\bin;" + $env:Path
 .\scripts\run-local.ps1
 ```
 
-El script compila los JAR y abre una ventana por servicio, con el perfil `local`. Ese perfil usa H2 en memoria, usuarios de ejemplo (`med-1`, `esp-1`, `pac-1`, `admin-1`) y credenciales de AWS ficticias para firmar URLs de adjuntos sin salir a la red.
+El script compila los JAR y abre una ventana por servicio, con el perfil `local`. Ese perfil usa H2 en memoria, los usuarios de la red del caso (`med-1` … `med-14`, `esp-1` … `esp-9`, `pac-1` … `pac-10`, `ges-1`, `ges-2`, `aud-1`, `admin-1`) y credenciales de AWS ficticias para firmar URLs de adjuntos sin salir a la red.
 
 Para un solo servicio:
 
@@ -241,7 +241,7 @@ aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80l
 
 ## Autenticación con Cognito (JWT)
 
-Con los perfiles `aurora` y `aws`, toda petición exige un access token de Cognito, salvo `/actuator/health`, que consultan el ALB y el health check de la tarea. Cognito emite el token; el monolito es un *resource server* sin estado que solo lo verifica. La autorización fina (rol, centro, paciente relacionado) la sigue decidiendo `identity`.
+Con los perfiles `aurora` y `aws`, toda petición exige un access token de Cognito, salvo `/actuator/health`, que consultan el ALB y el health check de la tarea. Cognito emite el token; el monolito es un *resource server* sin estado que solo lo verifica. La autorización tiene dos capas: el **grupo de Cognito** decide qué operaciones puede invocar cada actor, e `identity` decide la parte fina (rol, centro, paciente relacionado) y la audita.
 
 **Qué se valida en cada petición** ([`SecurityConfiguration`](shared/src/main/java/com/redsaludandina/shared/infrastructure/web/SecurityConfiguration.java)):
 
@@ -256,9 +256,42 @@ El usuario autenticado sale del claim `username`, no de `sub`: en Cognito `sub` 
 
 Episode y legacy piden autorización a `identity` por HTTP (`POST /api/access-checks`). Esa llamada reenvía el access token ya verificado de la petición en curso, así `identity` autentica con la misma identidad del usuario.
 
+### Grupos y acceso por endpoint
+
+Cada actor del caso es un grupo del pool. El grupo llega en el claim `cognito:groups` del access token y se convierte en la autoridad `GROUP_<nombre>` ([`CognitoGroupsConverter`](shared/src/main/java/com/redsaludandina/shared/infrastructure/web/CognitoGroupsConverter.java)). Cada endpoint declara con `@PreAuthorize` qué grupos acepta. Esa seguridad por método solo se activa con Cognito ([`MethodSecurityConfiguration`](shared/src/main/java/com/redsaludandina/shared/infrastructure/web/MethodSecurityConfiguration.java)); el perfil `local` no la aplica.
+
+| Grupo | Rol en `identity` | Usuarios |
+| --- | --- | --- |
+| `medicos-rurales` | `RURAL_DOCTOR` | `med-1` … `med-14`, uno por centro (`centro-a` … `centro-n`) |
+| `especialistas` | `SPECIALIST` | `esp-1` … `esp-9`: Cardiología, Pediatría, Ginecología y obstetricia, Medicina interna, Dermatología, Psiquiatría, Neurología, Endocrinología, Ortopedia y traumatología |
+| `pacientes` | `PATIENT` | `pac-1` … `pac-10`; `med-k` y `esp-k` tienen relacionado a `pac-k` |
+| `gestores-red` | `NETWORK_MANAGER` | `ges-1`, `ges-2` |
+| `auditores` | `AUDITOR` | `aud-1` |
+| `administrativos` | `ADMINISTRATOR` | `admin-1` |
+
+| Operación | Grupos |
+| --- | --- |
+| Publicar cupos de agenda | especialistas, gestores-red |
+| Reservar cupo | medicos-rurales, gestores-red |
+| Consultar cupos | medicos-rurales, especialistas, gestores-red |
+| Abrir episodio, adjuntar, enlace de subida, sincronizar modo degradado | medicos-rurales |
+| Registrar atención, cerrar episodio | medicos-rurales, especialistas |
+| Recetas: crear, agregar medicamento, firmar | especialistas |
+| Estado de la receta | especialistas, medicos-rurales |
+| Solicitar interconsulta | medicos-rurales, gestores-red |
+| Cerrar interconsulta | gestores-red, especialistas |
+| Alertas de interconsultas, indicadores de uso | gestores-red |
+| Registro de accesos | auditores |
+| Leer episodio, adjunto o historia del legado | cualquier usuario autenticado |
+| `/api/events` | nadie (el monolito entrega los eventos en proceso) |
+
+Las lecturas clínicas quedan abiertas a cualquier usuario autenticado a propósito: la decide `identity`, que niega a quien no tiene relación con el paciente (y por rol a gestores, auditores y administrativos) y **deja ese intento en el registro de accesos**. Si el grupo cortara antes, el intento no quedaría auditado.
+
+Dos pruebas mantienen esto en orden. [`EndpointAuthorizationTest`](architecture/src/test/java/com/redsaludandina/architecture/EndpointAuthorizationTest.java) exige que todo endpoint tenga `@PreAuthorize` y que solo nombre grupos del catálogo. [`CatalogConsistencyTest`](tools/cognito-provisioner/src/test/java/com/redsaludandina/tools/cognito/CatalogConsistencyTest.java) comprueba que los usuarios de Cognito y los perfiles de `identity` (migraciones de `db/local/identity`, cargadas en Aurora por Flyway) sean los mismos y que cada grupo corresponda al rol.
+
 ### Crear o actualizar el pool
 
-El pool lo crea [`tools/cognito-provisioner`](tools/cognito-provisioner), una aplicación Spring Boot de línea de comandos con AWS SDK v2. Usa las credenciales del AWS CLI de quien lo ejecuta (permisos mínimos en [`deploy/iam/cognito-provisioner-policy.json`](deploy/iam/cognito-provisioner-policy.json)). Es idempotente: si el pool, el cliente o un usuario ya existen, los reutiliza.
+El pool lo crea [`tools/cognito-provisioner`](tools/cognito-provisioner), una aplicación Spring Boot de línea de comandos con AWS SDK v2. Usa las credenciales del AWS CLI de quien lo ejecuta (permisos mínimos en [`deploy/iam/cognito-provisioner-policy.json`](deploy/iam/cognito-provisioner-policy.json)). Es idempotente: si el pool, el cliente, un grupo o un usuario ya existen, los reutiliza, y deja a cada usuario solo en el grupo que dice el catálogo ([`application.yml`](tools/cognito-provisioner/src/main/resources/application.yml)).
 
 ```powershell
 mvn -B -pl tools/cognito-provisioner -am package -DskipTests
@@ -269,7 +302,8 @@ java -jar tools/cognito-provisioner/target/cognito-provisioner.jar
 | --- | --- | --- |
 | User pool | `redsalud-andina-monolith` (`us-east-1_mqBxduh5C`) | Sin registro abierto (solo un administrador crea usuarios), username sin distinguir mayúsculas, contraseñas de 12+ caracteres con los cuatro tipos, recuperación solo por administrador, protección contra borrado. |
 | Cliente | `redsalud-andina-api` (`artokg9jfrpu5r3v8gul30c1h`) | Público, sin secreto. `USER_PASSWORD_AUTH`, SRP y refresh. Access token de 60 min, refresh de 24 h. Oculta si un usuario existe y permite revocar tokens. |
-| Usuarios | `pac-1`, `med-1`, `esp-1`, `admin-1` | Mismo id que en `identity`. Contraseñas generadas y guardadas en el secreto `redsalud-andina/cognito-demo-users`; nunca se imprimen. |
+| Grupos | Los 6 de la tabla anterior | Sin rol de IAM: solo identifican al actor. |
+| Usuarios | Los 37 de la red del caso | Mismo id que en `identity`. Contraseñas generadas y guardadas en el secreto `redsalud-andina/cognito-demo-users`; nunca se imprimen. |
 
 Los ids del pool y del cliente son públicos y van en `environment` de [`deploy/ecs/task-definition.json`](deploy/ecs/task-definition.json) (`REDSALUD_COGNITO_USER_POOL`, `REDSALUD_COGNITO_CLIENT_ID`).
 
@@ -284,7 +318,7 @@ Remove-Variable pw
 curl.exe --cacert deploy/ecs/alb-certificate.pem -H "Authorization: Bearer $token" "https://alb-monolito-358104231.us-east-1.elb.amazonaws.com/legacy/history/pac-1?centerId=centro-a&reason=control"
 ```
 
-**En Postman**, el entorno `RedSalud Andina - AWS (ALB)` trae `cognitoClientId`. Un script de la colección cambia el `X-User-Id` de cada petición por el access token de ese usuario y lo guarda hasta un minuto antes de vencer. Solo hay que poner como *valor actual* (no el inicial, que se exporta) las variables `password_med-1`, `password_esp-1`, `password_pac-1` y `password_admin-1`, con los valores del secreto. El usuario `no-profile` no existe en Cognito, así que sus pruebas responden 401 en vez de 403.
+**En Postman**, el entorno `RedSalud Andina - AWS (ALB)` trae `cognitoClientId`. Un script de la colección cambia el `X-User-Id` de cada petición por el access token de ese usuario y lo guarda hasta un minuto antes de vencer. Solo hay que poner como *valor actual* (no el inicial, que se exporta) las variables `password_<usuario>` (`med-1`, `esp-1`, `esp-2`, `ges-1`, `aud-1`, `pac-1`, `admin-1`), con los valores del secreto. Cada petición usa un usuario del grupo que la operación exige: las alertas e indicadores van como `ges-1`, el registro de accesos como `aud-1` y las recetas como `esp-1`. El usuario `no-profile` no existe en Cognito, así que sus pruebas responden 401 en vez de 403.
 
 ## Decisiones
 
