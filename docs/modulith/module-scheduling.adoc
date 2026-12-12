@@ -1,0 +1,12 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.redsaludandina.scheduling`
+|Spring components
+|* `c.r.s.SchedulingApplication`
+|Bean references
+|* `c.r.s.application.cqrs.CommandHandler` (in Núcleo compartido)
+* `c.r.s.application.cqrs.QueryHandler` (in Núcleo compartido)
+* `c.r.s.application.UnitOfWork` (in Núcleo compartido)
+* `c.r.s.application.messaging.OutboxRecorder` (in Núcleo compartido)
+|===

@@ -1,0 +1,30 @@
+@startuml
+title <size:24>Prescripción</size>
+
+set separator none
+top to bottom direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Component>
+
+System_Boundary("Modules_boundary", "Modules", $tags="") {
+  Container_Boundary("Modules.Modules_boundary", "Modules", $tags="") {
+    Component(Modules.Modules.Núcleocompartido, "Núcleo compartido", $techn="Module", $descr="", $tags="", $link="")
+    Component(Modules.Modules.Prescripción, "Prescripción", $techn="Module", $descr="", $tags="", $link="")
+  }
+
+}
+
+Rel(Modules.Modules.Prescripción, Modules.Modules.Núcleocompartido, "uses", $techn="", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

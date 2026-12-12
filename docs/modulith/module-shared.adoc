@@ -1,0 +1,29 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.redsaludandina.shared`
+|Spring components
+|_Controllers_
+
+* `c.r.s.infrastructure.messaging.EventInboxController`
+
+_Repositories_
+
+* `c.r.s.infrastructure.persistence.inbox.InboxRecordRepository`
+* `c.r.s.infrastructure.persistence.outbox.OutboxRecordRepository`
+
+_Configuration properties_
+
+* `c.r.s.infrastructure.messaging.EventRoutes`
+
+_Others_
+
+* `c.r.s.application.UnitOfWork`
+* `c.r.s.application.messaging.EventBusPort`
+* `c.r.s.infrastructure.messaging.EventSerializer`
+* `c.r.s.application.messaging.EventBusPort` (via `c.r.s.infrastructure.messaging.InProcessEventBus`)
+* `c.r.s.infrastructure.messaging.RemoteEventPublisher`
+* `c.r.s.infrastructure.messaging.ScheduledOutboxRelay`
+* `c.r.s.infrastructure.web.ErrorHandler`
+* `c.r.s.infrastructure.web.SecurityConfiguration`
+|===

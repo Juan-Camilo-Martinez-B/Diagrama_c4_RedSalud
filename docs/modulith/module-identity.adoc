@@ -1,0 +1,10 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.redsaludandina.identity`
+|Spring components
+|* `c.r.i.IdentityApplication`
+|Bean references
+|* `c.r.s.application.UnitOfWork` (in Núcleo compartido)
+* `c.r.s.application.messaging.OutboxRecorder` (in Núcleo compartido)
+|===
