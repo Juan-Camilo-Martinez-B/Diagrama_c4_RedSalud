@@ -32,6 +32,14 @@
         {
           "name": "REDSALUD_DB_URL",
           "value": "jdbc:postgresql://diplomado-aurora.cluster-c0xwc8ecywqr.us-east-1.rds.amazonaws.com:5432/appdb?sslmode=require"
+        },
+        {
+          "name": "REDSALUD_COGNITO_USER_POOL",
+          "value": "us-east-1_mqBxduh5C"
+        },
+        {
+          "name": "REDSALUD_COGNITO_CLIENT_ID",
+          "value": "artokg9jfrpu5r3v8gul30c1h"
         }
       ],
       "secrets": [
