@@ -22,7 +22,10 @@ inputs:
     description: Servicio ECS.
     required: true
   health-url:
-    description: URL publica de salud que debe responder 200 al terminar.
+    description: URL publica de salud (HTTPS) que debe responder 200 con status UP al terminar.
+    required: true
+  ca-certificate:
+    description: Certificado (PEM) en el que se confia para el HTTPS del balanceador. Es autofirmado, asi que se fija este certificado exacto en vez de desactivar la verificacion.
     required: true
 
 runs:
@@ -48,19 +51,30 @@ runs:
         wait-for-service-stability: true
         wait-for-minutes: 15
 
-    - name: Smoke test contra el balanceador
+    # Solo cuenta como sano un 200 por HTTPS cuyo cuerpo diga "status":"UP". Una redireccion (301) u otra
+    # respuesta no basta: curl -f no trata los 3xx como error, por eso se revisan codigo y cuerpo.
+    # El certificado del ALB es autofirmado: se confia unicamente en el fijado en el repo (--cacert), y
+    # si alguien lo cambia en el listener la prueba falla y avisa.
+    - name: Smoke test contra el balanceador (HTTPS)
       shell: bash
       env:
         HEALTH_URL: ${{ inputs.health-url }}
+        CA_CERTIFICATE: ${{ inputs.ca-certificate }}
       run: |
+        if [[ "$HEALTH_URL" != https://* ]]; then
+          echo "::error::health-url debe usar https:// (recibido: $HEALTH_URL)"
+          exit 1
+        fi
+        body_file=$(mktemp)
         for attempt in $(seq 1 10); do
-          if curl -fsS --max-time 10 "$HEALTH_URL"; then
-            echo
-            echo "El monolito responde en $HEALTH_URL"
+          status=$(curl -sS --max-time 10 --proto '=https' --cacert "$CA_CERTIFICATE" \
+            -o "$body_file" -w '%{http_code}' "$HEALTH_URL") || status="sin conexion"
+          if [ "$status" = "200" ] && jq -e '.status == "UP"' "$body_file" > /dev/null 2>&1; then
+            echo "El monolito responde UP en $HEALTH_URL"
             exit 0
           fi
-          echo "Intento $attempt sin respuesta sana; reintento en 15 s"
+          echo "Intento $attempt: HTTP $status; reintento en 15 s"
           sleep 15
         done
-        echo "::error::$HEALTH_URL no respondio sano despues del despliegue"
+        echo "::error::$HEALTH_URL no respondio 200 con status UP despues del despliegue"
         exit 1

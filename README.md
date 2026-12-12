@@ -196,6 +196,12 @@ merge a main ──► CD ──► CI otra vez ──► imagen a ECR (<sha> + 
 powershell -ExecutionPolicy Bypass -File deploy\iam\setup-github-oidc.ps1
 ```
 
+**Smoke test por HTTPS con el certificado fijado.** El balanceador atiende HTTPS con un certificado autofirmado (el puerto 80 redirige con 301). Al terminar cada despliegue, el CD exige `200` con `"status":"UP"` en `https://…/actuator/health` y solo confía en el certificado guardado en [`deploy/ecs/alb-certificate.pem`](deploy/ecs/alb-certificate.pem), sin desactivar la verificación. Si alguien cambia el certificado del listener 443, el despliegue falla y avisa. El certificado vence el 2027-12-12; al renovarlo, actualiza ese archivo en el mismo PR:
+
+```powershell
+aws acm get-certificate --region us-east-1 --certificate-arn <arn-del-certificado> --query Certificate --output text | Set-Content -Encoding ascii deploy\ecs\alb-certificate.pem
+```
+
 Dependabot propone cada semana actualizaciones de las acciones, de Maven y de la imagen base, y cada una pasa por el mismo CI.
 
 ## Datos
