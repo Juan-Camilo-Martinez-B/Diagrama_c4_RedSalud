@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "5d1b6a0e-2f4c-4f4e-9a51-7e2b9c1d0a77",
     "name": "RedSalud Andina",
-    "description": "Recorrido clínico de los siete servicios. Cada carpeta llama al proceso de su contexto: agenda 8082, interconsulta 8085, episodio 8083, receta 8088, legado 8086 e insights 8087. Identidad escucha en 8081 y no se llama desde esta colección: episodio y legado le piden la autorización. Ejecutar en orden con el entorno local y los siete procesos en marcha. El outbox se releva cada 2 s; las consultas que dependen de un evento esperan relayWaitMs. En local la identidad del usuario va en X-User-Id. La carpeta 08 guarda el JWT anidado de la prueba de verificación: firmado con RS256 y cifrado con RSA-OAEP-256 y A256GCM. El perfil aws espera el JWS de Cognito.",
+    "description": "Recorrido clínico completo de RedSalud Andina. Ejecutar en orden, empezando por 00 Setup.\n\nAPI desplegada: entorno 'RedSalud Andina - AWS'. Solo hay que pegar en cognitoPasswords (valor actual) el JSON del secreto redsalud-andina/cognito-demo-users; la colección pide a Cognito el token del usuario de cada petición. Cada corrida crea datos de prueba en Aurora.\n\nLocal: entorno 'RedSalud Andina - local' con los siete procesos en marcha. No hay Cognito y la identidad va en X-User-Id.\n\nEl outbox se releva cada 2 s; las consultas que dependen de un evento esperan relayWaitMs. La carpeta 08 guarda el JWT anidado (RS256 + RSA-OAEP-256/A256GCM) de la prueba de verificación.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -15,21 +15,29 @@
           "",
           "// Cognito (perfiles aurora y aws): si el entorno define cognitoClientId, cada petición que trae X-User-Id",
           "// recibe el access token de ese usuario como Bearer. El token se pide con USER_PASSWORD_AUTH y se guarda en",
-          "// el entorno hasta un minuto antes de vencer. Las contraseñas van como valor actual (secreto) del entorno,",
-          "// nunca en el valor inicial que se exporta: se consultan en Secrets Manager (redsalud-andina/cognito-demo-users).",
+          "// el entorno hasta un minuto antes de vencer. cognitoPasswords es el JSON {usuario: contraseña} del secreto",
+          "// redsalud-andina/cognito-demo-users: va solo como valor actual, nunca en el valor inicial que se exporta.",
           "const cognitoClientId = pm.environment.get('cognitoClientId');",
           "const userHeader = pm.request.headers.get('X-User-Id');",
+          "function passwordOf(username) {",
+          "    try {",
+          "        return JSON.parse(pm.environment.get('cognitoPasswords') || '{}')[username];",
+          "    } catch (invalidJson) {",
+          "        console.error('cognitoPasswords no es un JSON válido: copia el secreto completo');",
+          "        return undefined;",
+          "    }",
+          "}",
           "if (cognitoClientId && userHeader) {",
           "    const username = pm.variables.replaceIn(userHeader);",
           "    const tokenKey = 'token_' + username;",
           "    const expiresKey = tokenKey + '_expiresAt';",
           "    const useToken = token => pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + token });",
           "    const cachedToken = pm.environment.get(tokenKey);",
-          "    const password = pm.environment.get('password_' + username);",
+          "    const password = passwordOf(username);",
           "    if (cachedToken && Date.now() < Number(pm.environment.get(expiresKey) || 0)) {",
           "        useToken(cachedToken);",
           "    } else if (!password) {",
-          "        console.warn('Sin password_' + username + ' en el entorno: la petición sale sin token y responderá 401');",
+          "        console.warn('Sin contraseña de ' + username + ' en cognitoPasswords: la petición sale sin token y responderá 401');",
           "    } else {",
           "        const region = pm.environment.get('cognitoRegion') || 'us-east-1';",
           "        pm.sendRequest({",
@@ -100,6 +108,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "if (pm.environment.get('cognitoClientId')) {",
+                  "  pm.test('cognitoPasswords trae las contraseñas de los usuarios de la colección', () => {",
+                  "    const passwords = JSON.parse(pm.environment.get('cognitoPasswords') || '{}');",
+                  "    ['ruralDoctor', 'specialist', 'otherSpecialist', 'networkManager', 'auditor', 'administrator']",
+                  "      .map((role) => pm.environment.get(role))",
+                  "      .forEach((username) => pm.expect(Object.keys(passwords)).to.include(username));",
+                  "  });",
+                  "}",
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
                 ]
               }
@@ -107,7 +123,12 @@
           ],
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{ruralDoctor}}"
+              }
+            ],
             "url": "{{schedulingUrl}}/scheduling/slots?specialistId={{specialist}}",
             "description": "Genera ULIDs nuevos para todo el recorrido. Ejecutar primero."
           }
@@ -379,7 +400,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const waitMs = Number(pm.environment.get('relayWaitMs') || 5000);",
-                  "await new Promise((resolve) => setTimeout(resolve, waitMs));"
+                  "// El temporizador pendiente retiene la petición; un await suelto no funciona en Newman.",
+                  "setTimeout(() => {}, waitMs);"
                 ]
               }
             },
@@ -598,14 +620,16 @@
           }
         },
         {
-          "name": "Get episode without profile: 403",
+          "name": "Get episode without profile: 403 (401 with Cognito)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Acceso negado y auditado', () => pm.response.to.have.status(403));"
+                  "const withCognito = Boolean(pm.environment.get('cognitoClientId'));",
+                  "// no-profile no existe en Cognito: sin token la API responde 401 y la petición no llega a identity.",
+                  "pm.test(withCognito ? 'Sin token: 401' : 'Acceso negado y auditado: 403', () => pm.response.to.have.status(withCognito ? 401 : 403));"
                 ]
               }
             }
@@ -708,7 +732,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const waitMs = Number(pm.environment.get('relayWaitMs') || 5000);",
-                  "await new Promise((resolve) => setTimeout(resolve, waitMs));"
+                  "// El temporizador pendiente retiene la petición; un await suelto no funciona en Newman.",
+                  "setTimeout(() => {}, waitMs);"
                 ]
               }
             },
@@ -1015,7 +1040,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"signatureValue\": \"firma-med-1\"\n}"
+              "raw": "{\n  \"signatureValue\": \"firma-{{specialist}}\"\n}"
             }
           }
         },
@@ -1082,7 +1107,7 @@
             "description": "Solo el prescriptor (X-User-Id de la creación) puede firmar.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"signatureValue\": \"firma-esp-1\"\n}"
+              "raw": "{\n  \"signatureValue\": \"firma-{{otherSpecialist}}\"\n}"
             }
           }
         },
@@ -1115,7 +1140,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"signatureValue\": \"firma-med-1\"\n}"
+              "raw": "{\n  \"signatureValue\": \"firma-{{specialist}}\"\n}"
             }
           }
         },
@@ -1162,7 +1187,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const waitMs = Number(pm.environment.get('relayWaitMs') || 5000);",
-                  "await new Promise((resolve) => setTimeout(resolve, waitMs));"
+                  "// El temporizador pendiente retiene la petición; un await suelto no funciona en Newman.",
+                  "setTimeout(() => {}, waitMs);"
                 ]
               }
             },
@@ -1266,14 +1292,16 @@
           }
         },
         {
-          "name": "History without profile: 403",
+          "name": "History without profile: 403 (401 with Cognito)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                  "const withCognito = Boolean(pm.environment.get('cognitoClientId'));",
+                  "// no-profile no existe en Cognito: sin token la API responde 401 y la petición no llega a identity.",
+                  "pm.test(withCognito ? 'Sin token: 401' : 'HTTP 403', () => pm.response.to.have.status(withCognito ? 401 : 403));"
                 ]
               }
             }
@@ -1304,7 +1332,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "const waitMs = Number(pm.environment.get('relayWaitMs') || 5000);",
-                  "await new Promise((resolve) => setTimeout(resolve, waitMs));"
+                  "// El temporizador pendiente retiene la petición; un await suelto no funciona en Newman.",
+                  "setTimeout(() => {}, waitMs);"
                 ]
               }
             },
@@ -1318,7 +1347,8 @@
                   "const readers = lines.filter((l) => l.type === 'CLINICAL_READ').map((l) => l.userId);",
                   "const denied = lines.filter((l) => l.type === 'ACCESS_DENIED');",
                   "pm.test('La lectura del médico rural quedó como CLINICAL_READ', () => pm.expect(readers).to.include(pm.environment.get('ruralDoctor')));",
-                  "pm.test('El usuario sin perfil quedó como ACCESS_DENIED', () => {",
+                  "const withCognito = Boolean(pm.environment.get('cognitoClientId'));",
+                  "if (!withCognito) pm.test('El usuario sin perfil quedó como ACCESS_DENIED', () => {",
                   "  const line = denied.find((l) => l.userId === pm.environment.get('userWithoutProfile'));",
                   "  pm.expect(line).to.be.an('object');",
                   "  pm.expect(line.reason).to.include('perfil');",
@@ -1364,7 +1394,8 @@
                   "  pm.expect(readers).to.include(pm.environment.get('ruralDoctor'));",
                   "  pm.expect(readers).to.include(pm.environment.get('specialist'));",
                   "});",
-                  "pm.test('El usuario sin perfil quedó denegado', () => pm.expect(denied).to.include(pm.environment.get('userWithoutProfile')));"
+                  "const withCognito = Boolean(pm.environment.get('cognitoClientId'));",
+                  "if (!withCognito) pm.test('El usuario sin perfil quedó denegado', () => pm.expect(denied).to.include(pm.environment.get('userWithoutProfile')));"
                 ]
               }
             }
@@ -1524,7 +1555,9 @@
                   "  pm.expect(enc.kid).to.eql('enc-key');",
                   "  pm.expect(enc.d).to.eql(undefined);",
                   "});",
-                  "pm.test('La agenda sigue respondiendo sin usar el JWE', () => pm.response.to.have.status(200));"
+                  "const withCognito = Boolean(pm.environment.get('cognitoClientId'));",
+                  "pm.test(withCognito ? 'La API rechaza un token que no emitió Cognito: 401' : 'La agenda sigue respondiendo sin usar el JWE',",
+                  "  () => pm.response.to.have.status(withCognito ? 401 : 200));"
                 ]
               }
             }

@@ -64,7 +64,7 @@ docker run --rm --name redsalud --cpus 1 --memory 2g -p 9080:8080 redsalud-andin
 ```
 
 En unos 15 s `http://localhost:9080/actuator/health` responde `UP`. Importa la colección Postman con el
-entorno `RedSalud Andina - AWS (ALB)`; para probar en local cambia su variable `albUrl` a `http://localhost:9080`.
+entorno `RedSalud Andina - AWS`; para probar en local deja vacío `cognitoClientId` y cambia su variable `baseUrl` a `http://localhost:9080`.
 
 > Perfil: la imagen usa por defecto `SPRING_PROFILES_ACTIVE=local` (H2 en memoria; los eventos entre
 > módulos se entregan dentro del mismo proceso). En `ClusterMonolito` la tarea usa `aurora` (Aurora
@@ -237,7 +237,7 @@ curl.exe "http://$DNS/actuator/health"
 aws elbv2 describe-target-health --target-group-arn $TG --query "TargetHealthDescriptions[].TargetHealth.State"
 ```
 
-En Postman, en el entorno `RedSalud Andina - AWS (ALB)`, pon `albUrl = http://<DNS>` y corre la
+En Postman, en el entorno `RedSalud Andina - AWS`, pon `baseUrl = http://<DNS>` y corre la
 colección completa.
 
 Si el target queda `unhealthy`, mira los logs: **CloudWatch → Log groups → /ecs/redsalud-andina**

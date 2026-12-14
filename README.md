@@ -35,7 +35,7 @@ docker build -t redsalud-andina .
 docker run --rm -p 8080:8080 redsalud-andina
 ```
 
-En Postman, usa el entorno `RedSalud-Andina-aws.postman_environment.json` cuyo `albUrl` apunta a la URL pública de CloudFront; cámbialo si el monolito corre en otro sitio.
+En Postman, usa el entorno `RedSalud-Andina-aws.postman_environment.json` cuyo `baseUrl` apunta a la URL pública de CloudFront; cámbialo si el monolito corre en otro sitio.
 
 Subir una versión nueva a AWS es automático: cada merge a `main` construye la imagen y la despliega en ECS (sección [CI/CD](#cicd)). El procedimiento manual queda como respaldo en [deploy/ecs/PUBLICAR-IMAGEN-ECR.md](deploy/ecs/PUBLICAR-IMAGEN-ECR.md).
 
@@ -334,7 +334,13 @@ Remove-Variable pw
 curl.exe -H "Authorization: Bearer $token" "https://doc782qwgzkfb.cloudfront.net/legacy/history/pac-1?centerId=centro-a&reason=control"
 ```
 
-**En Postman**, el entorno `RedSalud Andina - AWS (ALB)` trae `cognitoClientId`. Un script de la colección cambia el `X-User-Id` de cada petición por el access token de ese usuario y lo guarda hasta un minuto antes de vencer. Solo hay que poner como *valor actual* (no el inicial, que se exporta) las variables `password_<usuario>` (`med-1`, `esp-1`, `esp-2`, `ges-1`, `aud-1`, `pac-1`, `admin-1`), con los valores del secreto. Cada petición usa un usuario del grupo que la operación exige: las alertas e indicadores van como `ges-1`, el registro de accesos como `aud-1` y las recetas como `esp-1`. El usuario `no-profile` no existe en Cognito, así que sus pruebas responden 401 en vez de 403.
+**En Postman**, importa la colección y el entorno `RedSalud Andina - AWS` de [`postman/`](postman). El entorno ya apunta a la API desplegada. Copia el secreto completo y pégalo como *valor actual* (no el inicial, que se exporta) de `cognitoPasswords`:
+
+```powershell
+aws secretsmanager get-secret-value --region us-east-1 --secret-id redsalud-andina/cognito-demo-users --query SecretString --output text | Set-Clipboard
+```
+
+Un script de la colección pide a Cognito el access token del usuario de cada petición y lo reutiliza hasta un minuto antes de vencer. Cada petición usa un usuario del grupo que la operación exige: las alertas e indicadores van como `ges-1`, el registro de accesos como `aud-1` y las recetas como `esp-1`. `no-profile` no existe en Cognito, así que sus pruebas esperan 401 en vez del 403 local. Ejecuta la colección en orden desde `00 Setup`; cada corrida crea datos de prueba en Aurora.
 
 ## Decisiones
 
