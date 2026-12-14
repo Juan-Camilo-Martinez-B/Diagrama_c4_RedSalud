@@ -24,9 +24,6 @@ inputs:
   health-url:
     description: URL publica de salud (HTTPS) que debe responder 200 con status UP al terminar.
     required: true
-  ca-certificate:
-    description: Certificado (PEM) en el que se confia para el HTTPS del balanceador. Es autofirmado, asi que se fija este certificado exacto en vez de desactivar la verificacion.
-    required: true
 
 runs:
   using: composite
@@ -53,13 +50,11 @@ runs:
 
     # Solo cuenta como sano un 200 por HTTPS cuyo cuerpo diga "status":"UP". Una redireccion (301) u otra
     # respuesta no basta: curl -f no trata los 3xx como error, por eso se revisan codigo y cuerpo.
-    # El certificado del ALB es autofirmado: se confia unicamente en el fijado en el repo (--cacert), y
-    # si alguien lo cambia en el listener la prueba falla y avisa.
-    - name: Smoke test contra el balanceador (HTTPS)
+    # El certificado lo valida curl con las CA publicas: si dejara de ser de confianza, la prueba falla.
+    - name: Smoke test por la URL publica (HTTPS)
       shell: bash
       env:
         HEALTH_URL: ${{ inputs.health-url }}
-        CA_CERTIFICATE: ${{ inputs.ca-certificate }}
       run: |
         if [[ "$HEALTH_URL" != https://* ]]; then
           echo "::error::health-url debe usar https:// (recibido: $HEALTH_URL)"
@@ -67,7 +62,7 @@ runs:
         fi
         body_file=$(mktemp)
         for attempt in $(seq 1 10); do
-          status=$(curl -sS --max-time 10 --proto '=https' --cacert "$CA_CERTIFICATE" \
+          status=$(curl -sS --max-time 10 --proto '=https' \
             -o "$body_file" -w '%{http_code}' "$HEALTH_URL") || status="sin conexion"
           if [ "$status" = "200" ] && jq -e '.status == "UP"' "$body_file" > /dev/null 2>&1; then
             echo "El monolito responde UP en $HEALTH_URL"

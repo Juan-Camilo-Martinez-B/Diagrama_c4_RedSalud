@@ -40,8 +40,9 @@ Cada publicación sube **la misma imagen con las dos etiquetas**: `latest` y su 
 | Clúster ECS | `ClusterMonolito` |
 | Servicio ECS | `Monolito-service-u80loyl8` |
 | Definición de tarea | `Monolito` (imagen `...redsalud-andina-b:latest`, puerto 8080) |
-| Balanceador | `https://alb-monolito-358104231.us-east-1.elb.amazonaws.com` (HTTPS en 443; el puerto 80 redirige con 301) |
-| Certificado | ACM `61da9575-7de5-477e-b5f6-f051104a9f3d`, **autofirmado** importado, vence 2027-12-12 |
+| URL pública | `https://doc782qwgzkfb.cloudfront.net` (CloudFront; HTTP redirige a HTTPS) |
+| Balanceador | `alb-monolito-interno`, sin acceso desde internet: solo entra CloudFront |
+| Certificado | El de CloudFront, emitido por Amazon y renovado solo |
 
 ---
 
@@ -186,14 +187,11 @@ Debe quedar una sola fila: `PRIMARY | 1 | COMPLETED`.
 En el navegador:
 
 ```
-https://alb-monolito-358104231.us-east-1.elb.amazonaws.com/actuator/health
+https://doc782qwgzkfb.cloudfront.net/actuator/health
 ```
 
-> El certificado es **autofirmado** (ACM no emite certificados públicos para un nombre
-> `*.elb.amazonaws.com`), así que el navegador avisa "La conexión no es privada": entra en
-> *Configuración avanzada → Continuar*. Con `curl` usa `-k`; en Postman desactiva *SSL certificate
-> verification*. Si se consigue un dominio propio, pide un certificado ACM con validación DNS y
-> reemplázalo en el listener 443 para quitar el aviso.
+> El certificado es de confianza: no hace falta `-k` ni desactivar la verificación en Postman. La
+> arquitectura está en el README, sección *HTTPS con certificado de confianza*.
 
 ---
 
