@@ -3,12 +3,11 @@
 > **Lo que está desplegado hoy (cuenta DIPLOMADO_1).** La VPC de la organización solo tiene subredes
 > públicas (sin NAT), así que se usó la variante "subred pública cerrada por grupo de seguridad": la tarea
 > tiene IP pública solo para descargar la imagen, y su grupo de seguridad `monolito-ecs` únicamente acepta
-> el puerto 8080 desde el grupo del balanceador `monolito-alb`. Recursos: clúster `ClusterMonolito`,
-> servicio `Monolito-service-u80loyl8`, definición de tarea `Monolito` (imagen `redsalud-andina-b:latest`),
-> balanceador `alb-monolito` → grupo de destino `tg-monolito` (tipo IP, 8080, `/actuator/health`).
-> El ALB termina TLS: listener **HTTPS 443** (política `ELBSecurityPolicy-TLS13-1-2-2021-06`, certificado
-> ACM autofirmado importado) reenvía a `tg-monolito`; el listener **HTTP 80** redirige con 301 a HTTPS.
-> `monolito-alb` acepta 80 y 443 desde Internet. Dentro de la VPC el tráfico ALB → tarea sigue en HTTP :8080.
+> el puerto 8080 desde el grupo del balanceador. Recursos: clúster `ClusterMonolito`, servicio
+> `Monolito-service-u80loyl8`, definición de tarea `Monolito`, balanceador interno `alb-monolito-interno`
+> → grupo de destino `tg-monolito-interno` (tipo IP, 8080, `/actuator/health`). CloudFront termina TLS con un
+> certificado de confianza y llega al ALB por la red privada
+> ([`deploy/cloudfront/https-edge.yml`](../cloudfront/https-edge.yml); README, *HTTPS con certificado de confianza*).
 >
 > **Para publicar una versión nueva** sigue [PUBLICAR-IMAGEN-ECR.md](PUBLICAR-IMAGEN-ECR.md)
 > (etiquetas `latest` + `X.Y.Z` y "Forzar nueva implementación"). Esta guía queda como referencia para
@@ -65,7 +64,7 @@ docker run --rm --name redsalud --cpus 1 --memory 2g -p 9080:8080 redsalud-andin
 ```
 
 En unos 15 s `http://localhost:9080/actuator/health` responde `UP`. Importa la colección Postman con el
-entorno `RedSalud Andina - AWS (ALB)`; su variable `albUrl` ya vale `http://localhost:9080`.
+entorno `RedSalud Andina - AWS (ALB)`; para probar en local cambia su variable `albUrl` a `http://localhost:9080`.
 
 > Perfil: la imagen usa por defecto `SPRING_PROFILES_ACTIVE=local` (H2 en memoria; los eventos entre
 > módulos se entregan dentro del mismo proceso). En `ClusterMonolito` la tarea usa `aurora` (Aurora

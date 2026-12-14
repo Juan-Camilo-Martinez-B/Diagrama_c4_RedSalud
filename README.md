@@ -35,7 +35,7 @@ docker build -t redsalud-andina .
 docker run --rm -p 8080:8080 redsalud-andina
 ```
 
-En Postman, usa el entorno `RedSalud-Andina-aws.postman_environment.json` con `albUrl` apuntando a donde corre el monolito.
+En Postman, usa el entorno `RedSalud-Andina-aws.postman_environment.json` cuyo `albUrl` apunta a la URL pública de CloudFront; cámbialo si el monolito corre en otro sitio.
 
 Subir una versión nueva a AWS es automático: cada merge a `main` construye la imagen y la despliega en ECS (sección [CI/CD](#cicd)). El procedimiento manual queda como respaldo en [deploy/ecs/PUBLICAR-IMAGEN-ECR.md](deploy/ecs/PUBLICAR-IMAGEN-ECR.md).
 
@@ -197,11 +197,27 @@ merge a main ──► CD ──► CI otra vez ──► imagen a ECR (<sha> + 
 powershell -ExecutionPolicy Bypass -File deploy\iam\setup-github-oidc.ps1
 ```
 
-**Smoke test por HTTPS con el certificado fijado.** El balanceador atiende HTTPS con un certificado autofirmado (el puerto 80 redirige con 301). Al terminar cada despliegue, el CD exige `200` con `"status":"UP"` en `https://…/actuator/health` y solo confía en el certificado guardado en [`deploy/ecs/alb-certificate.pem`](deploy/ecs/alb-certificate.pem), sin desactivar la verificación. Si alguien cambia el certificado del listener 443, el despliegue falla y avisa. El certificado vence el 2027-12-12; al renovarlo, actualiza ese archivo en el mismo PR:
+**Smoke test por HTTPS.** Al terminar cada despliegue, el CD exige `200` con `"status":"UP"` en `https://doc782qwgzkfb.cloudfront.net/actuator/health` (variable `APP_URL` del repositorio). El certificado se valida con las CA públicas, sin excepciones.
+
+### HTTPS con certificado de confianza
+
+```
+navegador ──HTTPS──► CloudFront ──VPC Origin (red privada, HTTP)──► ALB interno ──► tarea ECS :8080
+```
+
+La URL pública es **https://doc782qwgzkfb.cloudfront.net**. Ninguna CA emite certificados públicos para `*.elb.amazonaws.com`, así que un ALB expuesto con ese nombre solo puede usar uno autofirmado y el navegador advierte. CloudFront trae un certificado de Amazon para su propio dominio y lo renueva solo.
+
+- **El tramo interno va por HTTP y no pasa por internet.** CloudFront tampoco acepta certificados autofirmados en el origen. Por eso llega por un *VPC Origin* a un ALB interno, sin dirección pública, en subredes sin ruta de salida. Su grupo de seguridad solo admite a CloudFront.
+- **Sin caché.** Las respuestas son datos clínicos por usuario: la distribución usa `CachingDisabled` y reenvía `Authorization` y los demás encabezados. También agrega HSTS y redirige HTTP a HTTPS.
+
+Todo está en [`deploy/cloudfront/https-edge.yml`](deploy/cloudfront/https-edge.yml). La cuenta exige la etiqueta `Estudiante` con el usuario de quien crea el recurso:
 
 ```powershell
-aws acm get-certificate --region us-east-1 --certificate-arn <arn-del-certificado> --query Certificate --output text | Set-Content -Encoding ascii deploy\ecs\alb-certificate.pem
+$user = (aws sts get-caller-identity --query Arn --output text).Split('/')[-1]
+aws cloudformation deploy --region us-east-1 --stack-name redsalud-monolito-https --template-file deploy\cloudfront\https-edge.yml --tags "Estudiante=$user"
 ```
+
+El servicio ECS debe tener asociado el grupo de destino `tg-monolito-interno` (salida `TargetGroupArn` del stack). No borres el stack sin quitarlo antes del servicio.
 
 Dependabot propone cada semana actualizaciones de las acciones, de Maven y de la imagen base, y cada una pasa por el mismo CI.
 
@@ -315,7 +331,7 @@ La contraseña se lee del secreto sin mostrarla:
 $pw = (aws secretsmanager get-secret-value --secret-id redsalud-andina/cognito-demo-users --query SecretString --output text | ConvertFrom-Json)."med-1"
 $token = aws cognito-idp initiate-auth --client-id artokg9jfrpu5r3v8gul30c1h --auth-flow USER_PASSWORD_AUTH --auth-parameters "USERNAME=med-1,PASSWORD=$pw" --query AuthenticationResult.AccessToken --output text
 Remove-Variable pw
-curl.exe --cacert deploy/ecs/alb-certificate.pem -H "Authorization: Bearer $token" "https://alb-monolito-358104231.us-east-1.elb.amazonaws.com/legacy/history/pac-1?centerId=centro-a&reason=control"
+curl.exe -H "Authorization: Bearer $token" "https://doc782qwgzkfb.cloudfront.net/legacy/history/pac-1?centerId=centro-a&reason=control"
 ```
 
 **En Postman**, el entorno `RedSalud Andina - AWS (ALB)` trae `cognitoClientId`. Un script de la colección cambia el `X-User-Id` de cada petición por el access token de ese usuario y lo guarda hasta un minuto antes de vencer. Solo hay que poner como *valor actual* (no el inicial, que se exporta) las variables `password_<usuario>` (`med-1`, `esp-1`, `esp-2`, `ges-1`, `aud-1`, `pac-1`, `admin-1`), con los valores del secreto. Cada petición usa un usuario del grupo que la operación exige: las alertas e indicadores van como `ges-1`, el registro de accesos como `aud-1` y las recetas como `esp-1`. El usuario `no-profile` no existe en Cognito, así que sus pruebas responden 401 en vez de 403.
