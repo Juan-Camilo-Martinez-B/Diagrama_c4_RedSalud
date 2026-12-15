@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q -DskipTests package -pl app -am
 
 # ---------- Etapa 2: imagen de ejecución ----------
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:25-jre-noble
 # La imagen base tarda en recibir los parches de Ubuntu; se aplican aqui. El pipeline pasa la fecha del dia
 # para que la cache de capas no deje congelada una actualizacion vieja.
 ARG OS_UPDATES_DATE=local
