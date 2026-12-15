@@ -268,7 +268,8 @@ ECS hace un *rolling update*: levanta la tarea nueva, espera a que el ALB la vea
 Perfil `aws` (datos persistentes, permite `desired-count > 1`): en `environment` de la definición pon
 `SPRING_PROFILES_ACTIVE=aws` y las variables `REDSALUD_DB_URL`, `REDSALUD_SQS_EVENTS`,
 `REDSALUD_SQS_PHARMACY`, `REDSALUD_S3_AUDIT`, `REDSALUD_AUDIT_RETENTION`, `REDSALUD_COGNITO_USER_POOL`,
-`REDSALUD_LEGACY_URL`, `REDSALUD_AWS_REGION`. Las contraseñas (`REDSALUD_DB_PASSWORD`) van en
+`REDSALUD_LEGACY_URL`, `REDSALUD_AWS_REGION`. Los usuarios y contraseñas de la base
+(`REDSALUD_DB_USER`, `REDSALUD_DB_PASSWORD`, `REDSALUD_DB_MIGRATOR_USER`, `REDSALUD_DB_MIGRATOR_PASSWORD`) van en
 `secrets` desde Secrets Manager, no en `environment`, y la tarea necesita un `taskRoleArn` con permisos
 sobre SQS y S3.
 

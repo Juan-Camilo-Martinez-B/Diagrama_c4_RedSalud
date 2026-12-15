@@ -14,7 +14,8 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `architecture/` | Pruebas de arquitectura: Spring Modulith y ArchUnit. No se despliega. |
 | `tools/cognito-provisioner/` | Herramienta Java (Spring Boot + AWS SDK) que crea el user pool de Cognito, su cliente y los usuarios de ejemplo. No se despliega. |
 | `.github/` | CI/CD con GitHub Actions: pruebas y arquitectura en cada PR, despliegue automático a ECS al hacer merge a `main`. |
-| `deploy/iam/` | Políticas IAM de permisos mínimos: el rol OIDC con el que GitHub despliega, la lectura del secreto de Aurora y el aprovisionador de Cognito. |
+| `deploy/iam/` | Políticas IAM de permisos mínimos: el rol OIDC con el que GitHub despliega, la lectura de los secretos de Aurora y el aprovisionador de Cognito. |
+| `deploy/aurora/` | Usuarios de base de datos con permisos mínimos y el script que los aplica en Aurora. |
 | `Dockerfile`, `deploy/ecs/` | Imagen del JAR único, [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md) y [cómo publicar una versión nueva en ECR (`latest` + `X.Y.Z`)](deploy/ecs/PUBLICAR-IMAGEN-ECR.md). |
 | `postman/` | Colección y entornos (local y ALB). |
 | `docs/` | Documentación: ADR, auditoría, BPMN, diagramas C4 y DDD, caso de uso y la presentación. `docs/modulith/` tiene los diagramas C4 y el canvas de cada módulo, generados desde el código. |
@@ -239,21 +240,46 @@ Los perfiles `aurora` y `aws` no traen valores por defecto: si falta una variabl
 
 La tarea se conecta al clúster `diplomado-aurora` (base `appdb`) con TLS (`sslmode=require`). Toda la configuración vive en [`deploy/ecs/task-definition.json`](deploy/ecs/task-definition.json) y la aplica el CD; un cambio hecho a mano en la consola lo borra el siguiente despliegue.
 
-- `REDSALUD_DB_URL` va en `environment`. El usuario y la contraseña van en `secrets` y salen del secreto `redsalud-andina/aurora` de Secrets Manager. Nunca están en el repositorio ni en la definición de tarea.
-- El rol `ecsTaskExecutionRole` solo puede leer ese secreto ([`deploy/iam/ecs-execution-aurora-secret-policy.json`](deploy/iam/ecs-execution-aurora-secret-policy.json), política en línea `read-aurora-secret`).
-- Aurora Serverless v2 se pausa sin conexiones y tarda unos 15 s en reanudar; Hikari reintenta la primera conexión hasta 2 minutos.
+- `REDSALUD_DB_URL` va en `environment`. Los usuarios y contraseñas van en `secrets` y salen de Secrets Manager. Nunca están en el repositorio ni en la definición de tarea.
+- El rol `ecsTaskExecutionRole` solo puede leer los tres secretos de Aurora ([`deploy/iam/ecs-execution-aurora-secret-policy.json`](deploy/iam/ecs-execution-aurora-secret-policy.json), política en línea `read-aurora-secret`).
+- Aurora Serverless v2 se pausa sin conexiones y tarda unos 15 s en reanudar; Flyway, que abre la primera conexión, y Hikari reintentan hasta unos 2 minutos.
 - Flyway es el único dueño del esquema. La aplicación no arranca si `spring.jpa.hibernate.ddl-auto` (o `SPRING_JPA_HIBERNATE_DDL_AUTO`) vale algo distinto de `none` o `validate` ([`SchemaOwnershipGuard`](app/src/main/java/com/redsaludandina/SchemaOwnershipGuard.java)): una revisión creada a mano con `update` convirtió todas las columnas de texto de Aurora a `varchar(255)`, y las migraciones `V2`/`V1100__restore_column_types` las devolvieron a su tipo.
 - Flyway crea un esquema por módulo. Con el perfil `aurora` también aplica los perfiles de ejemplo de `identity` (rol, centro, especialidad), cuyos ids coinciden con los usuarios de Cognito.
 
-**Rotar la contraseña.** El secreto no rota solo: la tarea lee la contraseña al arrancar y una rotación automática dejaría a la tarea en curso sin poder abrir conexiones nuevas. Para rotarla, genera una contraseña nueva en el secreto, aplícala al clúster y fuerza un despliegue; la contraseña nunca se imprime:
+**Usuarios de base de datos.** La aplicación no entra con el usuario maestro. Cada uno tiene solo los permisos que necesita ([`database-roles.sql`](deploy/aurora/database-roles.sql)):
+
+| Usuario | Secreto | Quién lo usa | Permisos |
+| --- | --- | --- | --- |
+| `redsalud_app` | `redsalud-andina/aurora-app` | La aplicación (Hikari) | Leer y escribir filas de los siete esquemas. No puede crear, modificar, vaciar ni borrar tablas, ni ver el historial de Flyway. |
+| `redsalud_migrator` | `redsalud-andina/aurora-migrator` | Flyway, al arrancar | Dueño de los siete esquemas: crea y modifica tablas, y puede crear el esquema de un módulo nuevo. |
+| `postgres` | `redsalud-andina/aurora` | Administración manual | Maestro del clúster. La tarea del monolito no recibe su contraseña. |
+
+Las tablas que crean las migraciones nuevas quedan accesibles para `redsalud_app` sin hacer nada más. Las dos contraseñas llegan a la misma tarea ECS: esto limita lo que puede hacer una falla de la aplicación, como una inyección SQL, pero no a quien controle el contenedor. Separarlas del todo exige correr Flyway en una tarea aparte.
+
+Aurora solo acepta conexiones desde las tareas del monolito, así que este script aplica el SQL en una tarea temporal de Fargate y comprueba los permisos. Es idempotente:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\aurora\apply-database-roles.ps1
+```
+
+**Volver a una versión anterior a estos usuarios.** El rollback de **Actions → CD** usa la definición de tarea actual, y una imagen anterior correría Flyway con `redsalud_app`, sin permisos para migrar: la tarea no arrancaría y el *circuit breaker* volvería a la revisión en curso. Para esas versiones hay que volver a la revisión completa, que usa el usuario maestro y sigue funcionando:
+
+```powershell
+aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80loyl8 --task-definition Monolito:13
+```
+
+**Rotar una contraseña.** Los secretos no rotan solos: la tarea lee la contraseña al arrancar y una rotación automática la dejaría sin poder abrir conexiones nuevas. Para rotar la de `redsalud_app` (o la de `redsalud_migrator`, cambiando el nombre y el usuario), genera una nueva en el secreto, aplícala en Aurora y fuerza un despliegue. Nunca se imprime:
 
 ```powershell
 $pw = aws secretsmanager get-random-password --password-length 40 --exclude-punctuation --query RandomPassword --output text
-aws secretsmanager put-secret-value --secret-id redsalud-andina/aurora --secret-string (@{username = "postgres"; password = $pw} | ConvertTo-Json -Compress)
-aws rds modify-db-cluster --db-cluster-identifier diplomado-aurora --master-user-password $pw --apply-immediately
-Remove-Variable pw
+$json = (@{username = "redsalud_app"; password = $pw} | ConvertTo-Json -Compress) -replace '"', '\"'
+aws secretsmanager put-secret-value --secret-id redsalud-andina/aurora-app --secret-string $json --query Name
+Remove-Variable pw, json
+powershell -ExecutionPolicy Bypass -File deploy\aurora\apply-database-roles.ps1
 aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80loyl8 --force-new-deployment
 ```
+
+La del maestro se cambia igual en el secreto `redsalud-andina/aurora` (usuario `postgres`), pero se aplica con `aws rds modify-db-cluster --master-user-password` y no necesita desplegar.
 
 ## Autenticación con Cognito (JWT)
 
