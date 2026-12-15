@@ -14,7 +14,8 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `architecture/` | Pruebas de arquitectura: Spring Modulith y ArchUnit. No se despliega. |
 | `tools/cognito-provisioner/` | Herramienta Java (Spring Boot + AWS SDK) que crea el user pool de Cognito, su cliente y los usuarios de ejemplo. No se despliega. |
 | `.github/` | CI/CD con GitHub Actions: pruebas y arquitectura en cada PR, despliegue automático a ECS al hacer merge a `main`. |
-| `deploy/iam/` | Políticas IAM de permisos mínimos: el rol OIDC con el que GitHub despliega, la lectura de los secretos de Aurora y el aprovisionador de Cognito. |
+| `deploy/iam/` | Políticas IAM de permisos mínimos: el rol OIDC con el que GitHub despliega y el aprovisionador de Cognito. |
+| `deploy/operations/` | Roles de ejecución exclusivos del monolito, alarmas de CloudWatch y limpieza de imágenes en ECR. |
 | `deploy/aurora/` | Usuarios de base de datos con permisos mínimos y el script que los aplica en Aurora. |
 | `Dockerfile`, `deploy/ecs/` | Imagen del JAR único, [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md) y [cómo publicar una versión nueva en ECR (`latest` + `X.Y.Z`)](deploy/ecs/PUBLICAR-IMAGEN-ECR.md). |
 | `postman/` | Colección y entornos (local y ALB). |
@@ -241,7 +242,7 @@ Los perfiles `aurora` y `aws` no traen valores por defecto: si falta una variabl
 La tarea se conecta al clúster `diplomado-aurora` (base `appdb`) con TLS (`sslmode=require`). Toda la configuración vive en [`deploy/ecs/task-definition.json`](deploy/ecs/task-definition.json) y la aplica el CD; un cambio hecho a mano en la consola lo borra el siguiente despliegue.
 
 - `REDSALUD_DB_URL` va en `environment`. Los usuarios y contraseñas van en `secrets` y salen de Secrets Manager. Nunca están en el repositorio ni en la definición de tarea.
-- El rol `ecsTaskExecutionRole` solo puede leer los tres secretos de Aurora ([`deploy/iam/ecs-execution-aurora-secret-policy.json`](deploy/iam/ecs-execution-aurora-secret-policy.json), política en línea `read-aurora-secret`).
+- La tarea usa su propio rol, `redsalud-monolito-execution`, que solo descarga la imagen del monolito, escribe en `/ecs/Monolito` y lee los secretos de `redsalud_app` y `redsalud_migrator`. No puede leer el del maestro ([Roles y alarmas](#roles-y-alarmas)).
 - Aurora Serverless v2 se pausa sin conexiones y tarda unos 15 s en reanudar; Flyway, que abre la primera conexión, y Hikari reintentan hasta unos 2 minutos.
 - Flyway es el único dueño del esquema. La aplicación no arranca si `spring.jpa.hibernate.ddl-auto` (o `SPRING_JPA_HIBERNATE_DDL_AUTO`) vale algo distinto de `none` o `validate` ([`SchemaOwnershipGuard`](app/src/main/java/com/redsaludandina/SchemaOwnershipGuard.java)): una revisión creada a mano con `update` convirtió todas las columnas de texto de Aurora a `varchar(255)`, y las migraciones `V2`/`V1100__restore_column_types` las devolvieron a su tipo.
 - Flyway crea un esquema por módulo. Con el perfil `aurora` también aplica los perfiles de ejemplo de `identity` (rol, centro, especialidad), cuyos ids coinciden con los usuarios de Cognito.
@@ -256,17 +257,15 @@ La tarea se conecta al clúster `diplomado-aurora` (base `appdb`) con TLS (`sslm
 
 Las tablas que crean las migraciones nuevas quedan accesibles para `redsalud_app` sin hacer nada más. Las dos contraseñas llegan a la misma tarea ECS: esto limita lo que puede hacer una falla de la aplicación, como una inyección SQL, pero no a quien controle el contenedor. Separarlas del todo exige correr Flyway en una tarea aparte.
 
-Aurora solo acepta conexiones desde las tareas del monolito, así que este script aplica el SQL en una tarea temporal de Fargate y comprueba los permisos. Es idempotente:
+El grupo de seguridad de Aurora solo admite conexiones de red desde las tareas del monolito, así que este script aplica el SQL en una tarea temporal de Fargate y comprueba los permisos. Es idempotente:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\aurora\apply-database-roles.ps1
 ```
 
-**Volver a una versión anterior a estos usuarios.** El rollback de **Actions → CD** usa la definición de tarea actual, y una imagen anterior correría Flyway con `redsalud_app`, sin permisos para migrar: la tarea no arrancaría y el *circuit breaker* volvería a la revisión en curso. Para esas versiones hay que volver a la revisión completa, que usa el usuario maestro y sigue funcionando:
+El clúster también tiene activa la **Data API**, que ejecuta SQL por HTTPS sin pasar por ese grupo de seguridad. Exige credenciales de AWS con permiso `rds-data` y lectura de uno de los secretos. El monolito no la usa.
 
-```powershell
-aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80loyl8 --task-definition Monolito:13
-```
+**Hasta dónde llega el rollback.** El de **Actions → CD** sirve desde la versión `c15de71` (PR #16), la primera que usa estos usuarios. Una imagen anterior correría Flyway con `redsalud_app`, sin permisos para migrar: la tarea no arrancaría y el *circuit breaker* volvería a la revisión en curso. Para deshacer un cambio más antiguo, reviértelo con un commit nuevo.
 
 **Rotar una contraseña.** Los secretos no rotan solos: la tarea lee la contraseña al arrancar y una rotación automática la dejaría sin poder abrir conexiones nuevas. Para rotar la de `redsalud_app` (o la de `redsalud_migrator`, cambiando el nombre y el usuario), genera una nueva en el secreto, aplícala en Aurora y fuerza un despliegue. Nunca se imprime:
 
@@ -280,6 +279,39 @@ aws ecs update-service --cluster ClusterMonolito --service Monolito-service-u80l
 ```
 
 La del maestro se cambia igual en el secreto `redsalud-andina/aurora` (usuario `postgres`), pero se aplica con `aws rds modify-db-cluster --master-user-password` y no necesita desplegar.
+
+### Roles y alarmas
+
+[`deploy/operations/roles-and-alarms.yml`](deploy/operations/roles-and-alarms.yml) crea dos roles separados, para que la contraseña maestra no esté al alcance del servicio:
+
+| Rol | Quién lo usa | Secretos que lee |
+| --- | --- | --- |
+| `redsalud-monolito-execution` | La tarea del monolito | `aurora-app` y `aurora-migrator` |
+| `redsalud-monolito-database-admin` | `apply-database-roles.ps1` | Los anteriores y el del maestro |
+
+GitHub Actions solo puede entregar a ECS el primero.
+
+| Alarma | Se activa cuando |
+| --- | --- |
+| `monolito-sin-tareas-sanas` | No hay ninguna tarea sana durante 3 minutos |
+| `monolito-errores-5xx` | La aplicación responde 5 o más errores 5xx en 5 minutos |
+| `monolito-memoria-alta` | La tarea usa más del 85 % de la memoria durante 10 minutos |
+| `monolito-aurora-al-limite` | Aurora usa más del 90 % de su capacidad máxima durante 15 minutos |
+
+Todas avisan al tema SNS `redsalud-monolito-alarmas`. Para recibirlas por correo, cada persona se suscribe y acepta el mensaje de confirmación; las direcciones no se guardan en el repositorio:
+
+```powershell
+aws sns subscribe --region us-east-1 --topic-arn arn:aws:sns:us-east-1:215152115229:redsalud-monolito-alarmas --protocol email --notification-endpoint TU_CORREO
+```
+
+Para aplicar un cambio en la plantilla:
+
+```powershell
+$user = (aws sts get-caller-identity --query Arn --output text).Split('/')[-1]
+aws cloudformation deploy --region us-east-1 --stack-name redsalud-monolito-operaciones --template-file deploy\operations\roles-and-alarms.yml --capabilities CAPABILITY_NAMED_IAM --tags "Estudiante=$user" "Project=RedSalud-Andina"
+```
+
+**Imágenes.** El repositorio `redsalud-andina-b` de ECR analiza las vulnerabilidades de cada imagen al subirla y conserva las 30 más recientes ([`ecr-lifecycle-policy.json`](deploy/operations/ecr-lifecycle-policy.json)).
 
 ## Autenticación con Cognito (JWT)
 

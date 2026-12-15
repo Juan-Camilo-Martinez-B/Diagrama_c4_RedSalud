@@ -140,6 +140,9 @@ docker push $IMAGE
 
 ## 5. Rol de ejecución y grupo de logs
 
+> El monolito ya no usa este rol: tiene el suyo, `redsalud-monolito-execution`
+> ([README, Roles y alarmas](../../README.md#roles-y-alarmas)). Este paso queda como referencia general.
+
 El rol `ecsTaskExecutionRole` permite a ECS bajar la imagen de ECR y escribir en CloudWatch. Si tu
 cuenta no lo tiene:
 
