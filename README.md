@@ -311,7 +311,7 @@ $user = (aws sts get-caller-identity --query Arn --output text).Split('/')[-1]
 aws cloudformation deploy --region us-east-1 --stack-name redsalud-monolito-operaciones --template-file deploy\operations\roles-and-alarms.yml --capabilities CAPABILITY_NAMED_IAM --tags "Estudiante=$user" "Project=RedSalud-Andina"
 ```
 
-**Imágenes.** El repositorio `redsalud-andina-b` de ECR analiza las vulnerabilidades de cada imagen al subirla y conserva las 30 más recientes ([`ecr-lifecycle-policy.json`](deploy/operations/ecr-lifecycle-policy.json)).
+**Imágenes.** El repositorio `redsalud-andina-b` de ECR analiza las vulnerabilidades de los paquetes del sistema de cada imagen al subirla (no las de las librerías Java) y conserva las 30 más recientes ([`ecr-lifecycle-policy.json`](deploy/operations/ecr-lifecycle-policy.json)). El `Dockerfile` instala los parches de Ubuntu en cada construcción, con una capa que el pipeline renueva cada día.
 
 ## Autenticación con Cognito (JWT)
 

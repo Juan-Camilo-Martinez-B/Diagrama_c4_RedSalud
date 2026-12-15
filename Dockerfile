@@ -11,7 +11,12 @@ RUN --mount=type=cache,target=/root/.m2 \
 
 # ---------- Etapa 2: imagen de ejecución ----------
 FROM eclipse-temurin:21-jre-noble
-RUN apt-get update \
+# La imagen base tarda en recibir los parches de Ubuntu; se aplican aqui. El pipeline pasa la fecha del dia
+# para que la cache de capas no deje congelada una actualizacion vieja.
+ARG OS_UPDATES_DATE=local
+RUN echo "Parches del sistema: ${OS_UPDATES_DATE}" \
+    && apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /app app
