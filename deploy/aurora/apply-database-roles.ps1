@@ -1,6 +1,6 @@
 # Aplica database-roles.sql en Aurora con el usuario maestro y comprueba los permisos de redsalud_app.
 #
-# Aurora solo acepta conexiones desde las tareas ECS del monolito, asi que el SQL corre en una tarea temporal
+# La red de Aurora solo acepta conexiones desde las tareas ECS del monolito, asi que el SQL corre en una tarea temporal
 # de Fargate. Las contrasenas llegan a esa tarea desde Secrets Manager: no pasan por este equipo ni se
 # imprimen. Se puede repetir: sirve para crear los usuarios y para aplicar una contrasena rotada.
 #
@@ -50,7 +50,7 @@ $definition = @{
     networkMode             = 'awsvpc'
     cpu                     = '256'
     memory                  = '512'
-    executionRoleArn        = 'arn:aws:iam::215152115229:role/service-role/ecsTaskExecutionRole'
+    executionRoleArn        = 'arn:aws:iam::215152115229:role/redsalud-monolito-database-admin'
     containerDefinitions    = @(@{
             name             = 'psql'
             image            = 'public.ecr.aws/docker/library/postgres:17-alpine'

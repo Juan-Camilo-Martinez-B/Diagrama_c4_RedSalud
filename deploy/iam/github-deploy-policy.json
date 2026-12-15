@@ -44,7 +44,7 @@
       "Sid": "PassExecutionRoleToEcsTasks",
       "Effect": "Allow",
       "Action": "iam:PassRole",
-      "Resource": "arn:aws:iam::215152115229:role/service-role/ecsTaskExecutionRole",
+      "Resource": "arn:aws:iam::215152115229:role/redsalud-monolito-execution",
       "Condition": {
         "StringEquals": {
           "iam:PassedToService": "ecs-tasks.amazonaws.com"

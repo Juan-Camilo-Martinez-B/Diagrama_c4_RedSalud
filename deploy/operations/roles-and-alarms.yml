@@ -1,0 +1,196 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  RedSalud Andina - Roles de ejecucion exclusivos del monolito y alarmas del servicio ECS, el ALB interno
+  y Aurora.
+
+# Dos roles, porque la contrasena maestra de Aurora solo la necesita la tarea manual de administracion:
+#   redsalud-monolito-execution       la tarea del servicio: redsalud_app y redsalud_migrator.
+#   redsalud-monolito-database-admin  deploy/aurora/apply-database-roles.ps1: ademas, el maestro.
+
+Parameters:
+  ClusterName:
+    Type: String
+    Default: ClusterMonolito
+  ServiceName:
+    Type: String
+    Default: Monolito-service-u80loyl8
+  LogGroupName:
+    Type: String
+    Default: /ecs/Monolito
+  RepositoryName:
+    Type: String
+    Default: redsalud-andina-b
+  DatabaseClusterId:
+    Type: String
+    Default: diplomado-aurora
+  # Salidas del stack redsalud-monolito-https (la parte final de cada ARN).
+  LoadBalancerFullName:
+    Type: String
+    Default: app/alb-monolito-interno/bd66c2a798153dd0
+  TargetGroupFullName:
+    Type: String
+    Default: targetgroup/tg-monolito-interno/eec5e1ae8612c441
+
+Resources:
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: redsalud-monolito-execution
+      Description: Arranca la tarea del monolito - imagen, registros y secretos de sus dos usuarios de Aurora.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: start-monolith-task
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EcrLogin
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Sid: PullMonolithImage
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:BatchGetImage
+                Resource: !Sub 'arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/${RepositoryName}'
+              - Sid: WriteLogs
+                Effect: Allow
+                Action: [ 'logs:CreateLogStream', 'logs:PutLogEvents' ]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroupName}:*'
+              - Sid: ReadApplicationDatabaseSecrets
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:redsalud-andina/aurora-app-??????'
+                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:redsalud-andina/aurora-migrator-??????'
+
+  DatabaseAdminRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: redsalud-monolito-database-admin
+      Description: Tarea temporal que aplica database-roles.sql con el usuario maestro de Aurora.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: apply-database-roles
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: WriteLogs
+                Effect: Allow
+                Action: [ 'logs:CreateLogStream', 'logs:PutLogEvents' ]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:${LogGroupName}:*'
+              - Sid: ReadDatabaseSecrets
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:redsalud-andina/aurora-??????'
+                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:redsalud-andina/aurora-app-??????'
+                  - !Sub 'arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:redsalud-andina/aurora-migrator-??????'
+
+  # Las suscripciones (correo) se agregan aparte para no dejar direcciones personales en el repositorio.
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: redsalud-monolito-alarmas
+
+  # Sin datos tambien es una caida: si no hay tareas registradas, el ALB deja de publicar la metrica.
+  NoHealthyTaskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: monolito-sin-tareas-sanas
+      AlarmDescription: El ALB interno no tiene ninguna tarea sana desde hace 3 minutos; la API no responde.
+      Namespace: AWS/ApplicationELB
+      MetricName: HealthyHostCount
+      Dimensions:
+        - { Name: LoadBalancer, Value: !Ref LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !Ref TargetGroupFullName }
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [ !Ref AlarmTopic ]
+      OKActions: [ !Ref AlarmTopic ]
+
+  ServerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: monolito-errores-5xx
+      AlarmDescription: La aplicacion respondio 5 o mas errores 5xx en 5 minutos.
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - { Name: LoadBalancer, Value: !Ref LoadBalancerFullName }
+        - { Name: TargetGroup, Value: !Ref TargetGroupFullName }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 5
+      TreatMissingData: notBreaching
+      AlarmActions: [ !Ref AlarmTopic ]
+      OKActions: [ !Ref AlarmTopic ]
+
+  HighMemoryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: monolito-memoria-alta
+      AlarmDescription: La tarea usa mas del 85 % de la memoria durante 10 minutos.
+      Namespace: AWS/ECS
+      MetricName: MemoryUtilization
+      Dimensions:
+        - { Name: ClusterName, Value: !Ref ClusterName }
+        - { Name: ServiceName, Value: !Ref ServiceName }
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 2
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 85
+      TreatMissingData: notBreaching
+      AlarmActions: [ !Ref AlarmTopic ]
+      OKActions: [ !Ref AlarmTopic ]
+
+  DatabaseCapacityAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: monolito-aurora-al-limite
+      AlarmDescription: Aurora usa mas del 90 % de su capacidad maxima durante 15 minutos.
+      Namespace: AWS/RDS
+      MetricName: ACUUtilization
+      Dimensions:
+        - { Name: DBClusterIdentifier, Value: !Ref DatabaseClusterId }
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      ComparisonOperator: GreaterThanThreshold
+      Threshold: 90
+      TreatMissingData: notBreaching
+      AlarmActions: [ !Ref AlarmTopic ]
+      OKActions: [ !Ref AlarmTopic ]
+
+Outputs:
+  ExecutionRoleArn:
+    Description: executionRoleArn de deploy/ecs/task-definition.json.
+    Value: !GetAtt ExecutionRole.Arn
+  DatabaseAdminRoleArn:
+    Description: Rol de la tarea temporal de deploy/aurora/apply-database-roles.ps1.
+    Value: !GetAtt DatabaseAdminRole.Arn
+  AlarmTopicArn:
+    Description: Tema SNS al que se suscribe quien quiera recibir las alarmas.
+    Value: !Ref AlarmTopic

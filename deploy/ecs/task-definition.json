@@ -10,7 +10,7 @@
     "cpuArchitecture": "X86_64",
     "operatingSystemFamily": "LINUX"
   },
-  "executionRoleArn": "arn:aws:iam::215152115229:role/service-role/ecsTaskExecutionRole",
+  "executionRoleArn": "arn:aws:iam::215152115229:role/redsalud-monolito-execution",
   "containerDefinitions": [
     {
       "name": "Monolito",
