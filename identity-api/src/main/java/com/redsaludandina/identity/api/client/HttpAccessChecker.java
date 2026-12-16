@@ -22,10 +22,13 @@ import java.util.function.Supplier;
  *
  * Con Cognito activo, {@code /api/access-checks} exige un JWT como el resto de la API. El cliente reenvía el
  * access token de la petición en curso ({@code bearerToken}); así identity autentica la llamada con la
- * misma identidad del usuario, sin credenciales de servicio aparte. Sin token (perfil local) no se envía
- * encabezado.
+ * misma identidad del usuario, sin credenciales de servicio aparte. Sin token (perfil local) el usuario va
+ * en X-User-Id.
  */
 public final class HttpAccessChecker implements AccessChecker {
+
+    /** Solo lo lee el perfil local; con Cognito, identity toma el usuario del token. */
+    private static final String LOCAL_USER = "X-User-Id";
 
     private final HttpClient client;
     private final String baseUrl;
@@ -64,6 +67,7 @@ public final class HttpAccessChecker implements AccessChecker {
         HttpRequest.Builder http = HttpRequest.newBuilder(URI.create(baseUrl + "/api/access-checks"))
                 .timeout(Duration.ofSeconds(3))
                 .header("Content-Type", "application/json")
+                .header(LOCAL_USER, request.userId())
                 .POST(HttpRequest.BodyPublishers.ofString(json(request)));
         bearerToken.get().ifPresent(token -> http.header("Authorization", "Bearer " + token));
         try {

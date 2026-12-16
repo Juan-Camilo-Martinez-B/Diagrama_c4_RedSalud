@@ -17,6 +17,7 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -32,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   credenciales ficticias sin salir a la red.
  * - S3Client: solo si {@code redsalud.audit.type=s3} → S3ObjectLockAccessLog (insights).
  * - SqsClient: si la mensajería o la farmacia usan SQS.
+ * - CognitoIdentityProviderClient: con {@code security.cognito=true} → CognitoAccounts (identity).
  * - SqsFifoPublisher (@Primary): reemplaza a DeliveringEventBus cuando {@code messaging.type=sqs}.
  * - SqsFifoReceiver: sondea la cola y entrega a los consumidores en proceso.
  * Patrón: Strategy elegido por configuración (Spring @Conditional*), el dominio no cambia.
@@ -85,6 +87,12 @@ public class AwsConfiguration {
             builder.endpointOverride(endpoint);
         }
         return builder.build();
+    }
+
+    @Bean(destroyMethod = "close")
+    @ConditionalOnProperty(name = "redsalud.security.cognito", havingValue = "true")
+    CognitoIdentityProviderClient cognitoClient() {
+        return CognitoIdentityProviderClient.builder().region(region).credentialsProvider(credentials).build();
     }
 
     @Bean

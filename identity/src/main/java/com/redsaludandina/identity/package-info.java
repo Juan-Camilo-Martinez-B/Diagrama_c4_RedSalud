@@ -13,7 +13,8 @@
                 "shared :: messaging",
                 "shared :: events",
                 "shared :: messaging-infrastructure",
-                "shared :: outbox"
+                "shared :: outbox",
+                "shared :: web"
         })
 package com.redsaludandina.identity;
 
