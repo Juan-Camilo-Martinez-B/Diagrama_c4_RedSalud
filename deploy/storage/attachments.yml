@@ -1,0 +1,117 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  RedSalud Andina - Adjuntos clinicos del monolito: bucket privado, clave KMS del contexto episode y rol de
+  la tarea ECS que firma los enlaces de subida y descarga.
+
+# Dispositivo --(1) pide el enlace--> API --(2) lo firma con el rol de la tarea--> dispositivo --(3)--> S3
+#
+# El archivo no pasa por la API. Un enlace firmado solo puede lo que puede el rol que lo firma.
+
+Resources:
+  AttachmentsKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Adjuntos clinicos del monolito RedSalud Andina (contexto episode)
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          # Delega en las politicas IAM de la cuenta: solo entra quien tenga el permiso explicito.
+          - Sid: AccountAdministration
+            Effect: Allow
+            Principal: { AWS: !Sub 'arn:aws:iam::${AWS::AccountId}:root' }
+            Action: 'kms:*'
+            Resource: '*'
+
+  AttachmentsKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/redsalud-monolito-attachments
+      TargetKeyId: !Ref AttachmentsKey
+
+  AttachmentsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'redsalud-monolito-attachments-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [ { ObjectOwnership: BucketOwnerEnforced } ]
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !GetAtt AttachmentsKey.Arn
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          # Solo borra versiones reemplazadas o eliminadas; el adjunto vigente no vence.
+          - Id: expire-old-versions
+            Status: Enabled
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 7 }
+
+  AttachmentsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AttachmentsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt AttachmentsBucket.Arn
+              - !Sub '${AttachmentsBucket.Arn}/*'
+            Condition:
+              Bool: { 'aws:SecureTransport': 'false' }
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: redsalud-monolito-task
+      Description: Identidad del monolito en ejecucion - firma los enlaces de los adjuntos clinicos.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: { 'aws:SourceAccount': !Ref AWS::AccountId }
+      Policies:
+        - PolicyName: sign-attachment-links
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadAndWriteAttachments
+                Effect: Allow
+                Action: [ 's3:GetObject', 's3:PutObject' ]
+                Resource: !Sub '${AttachmentsBucket.Arn}/episodes/*'
+              - Sid: UseAttachmentsKeyThroughS3
+                Effect: Allow
+                Action: [ 'kms:GenerateDataKey', 'kms:Decrypt' ]
+                Resource: !GetAtt AttachmentsKey.Arn
+                Condition:
+                  StringEquals: { 'kms:ViaService': !Sub 's3.${AWS::Region}.amazonaws.com' }
+
+Outputs:
+  BucketName:
+    Description: REDSALUD_S3_ATTACHMENTS de la tarea ECS.
+    Value: !Ref AttachmentsBucket
+  KeyArn:
+    Description: REDSALUD_KMS_ATTACHMENTS de la tarea ECS.
+    Value: !GetAtt AttachmentsKey.Arn
+  TaskRoleArn:
+    Description: taskRoleArn de deploy/ecs/task-definition.json.
+    Value: !GetAtt TaskRole.Arn
