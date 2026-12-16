@@ -383,6 +383,10 @@ Cada actor del caso es un grupo del pool. El grupo llega en el claim `cognito:gr
 | Alertas de interconsultas, indicadores de uso | gestores-red |
 | Registro de accesos | auditores |
 | Leer episodio, adjunto o historia del legado | cualquier usuario autenticado |
+
+El grupo es solo la primera capa. Leer o modificar un episodio existente (notas, adjuntos, cierre) exige además que `identity` autorice el acceso a **ese** episodio: un médico rural necesita que sea de su centro y tener relación con el paciente; un especialista, la relación con el paciente. Si no, la API responde 403 y la negación queda auditada.
+
+En la sincronización sin conexión la regla se aplica a cada cambio por separado: el que no tiene acceso sale `REJECTED` con código `FORBIDDEN`, para que el dispositivo no lo reintente, y los demás del lote se guardan. Abrir un episodio nuevo solo exige el grupo.
 | `/api/events` | nadie (el monolito entrega los eventos en proceso) |
 
 Las lecturas clínicas quedan abiertas a cualquier usuario autenticado a propósito: la decide `identity`, que niega a quien no tiene relación con el paciente (y por rol a gestores, auditores y administrativos) y **deja ese intento en el registro de accesos**. Si el grupo cortara antes, el intento no quedaría auditado.
