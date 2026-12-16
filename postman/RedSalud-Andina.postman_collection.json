@@ -111,7 +111,7 @@
                   "if (pm.environment.get('cognitoClientId')) {",
                   "  pm.test('cognitoPasswords trae las contraseñas de los usuarios de la colección', () => {",
                   "    const passwords = JSON.parse(pm.environment.get('cognitoPasswords') || '{}');",
-                  "    ['ruralDoctor', 'specialist', 'otherSpecialist', 'networkManager', 'auditor', 'administrator']",
+                  "    ['ruralDoctor', 'otherRuralDoctor', 'specialist', 'otherSpecialist', 'networkManager', 'auditor', 'administrator']",
                   "      .map((role) => pm.environment.get(role))",
                   "      .forEach((username) => pm.expect(Object.keys(passwords)).to.include(username));",
                   "  });",
@@ -528,6 +528,39 @@
           }
         },
         {
+          "name": "Record care from another center: 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Un médico de otro centro no modifica el episodio: 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{otherRuralDoctor}}"
+              }
+            ],
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/care/REASON",
+            "description": "El grupo permite la operación, pero el episodio es de otro centro.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Nota ajena\",\n  \"centerId\": \"centro-b\",\n  \"stampedAt\": \"{{stampLate}}\"\n}"
+            }
+          }
+        },
+        {
           "name": "Upload link (authorize + query)",
           "event": [
             {
@@ -826,6 +859,31 @@
           }
         },
         {
+          "name": "Close from another center: 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Un médico de otro centro no modifica el episodio: 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{otherRuralDoctor}}"
+              }
+            ],
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/closure",
+            "description": "El grupo permite la operación, pero el episodio es de otro centro."
+          }
+        },
+        {
           "name": "Close teleconsultation",
           "event": [
             {
@@ -1066,6 +1124,45 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"centerId\": \"{{centerId}}\",\n  \"items\": [\n    {\n      \"changeId\": \"c1\",\n      \"aggregateId\": \"{{syncEpisodeId}}\",\n      \"sequence\": 1,\n      \"type\": \"OPEN_EPISODE\",\n      \"episodeId\": \"{{syncEpisodeId}}\",\n      \"patientId\": \"{{patientId}}\"\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Sync from another center: change rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('El lote se procesa: 201', () => pm.response.to.have.status(201));",
+                  "const item = pm.response.json().items[0];",
+                  "pm.test('El cambio ajeno se rechaza sin pedir reintento', () => pm.expect([item.status, item.code]).to.eql(['REJECTED', 'FORBIDDEN']));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{syncKey}}-other"
+              },
+              {
+                "key": "X-User-Id",
+                "value": "{{otherRuralDoctor}}"
+              }
+            ],
+            "url": "{{episodeUrl}}/episodes/sync",
+            "description": "Cada cambio se autoriza por separado: el que no tiene acceso se rechaza y los demás del lote se aplican.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"centerId\": \"centro-b\",\n  \"items\": [\n    {\n      \"changeId\": \"x1\",\n      \"aggregateId\": \"{{syncEpisodeId}}\",\n      \"sequence\": 1,\n      \"type\": \"RECORD_CARE\",\n      \"episodeId\": \"{{syncEpisodeId}}\",\n      \"field\": \"FINDINGS\",\n      \"text\": \"Nota ajena\",\n      \"stampedAt\": \"{{stampLate}}\"\n    }\n  ]\n}"
             }
           }
         },
