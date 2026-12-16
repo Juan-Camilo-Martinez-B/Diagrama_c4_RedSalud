@@ -1,11 +1,13 @@
 package com.redsaludandina.episode.api;
 
 import com.redsaludandina.episode.internal.application.command.AttachFileCommand;
+import com.redsaludandina.episode.internal.application.command.AuthorizeEpisodeAccessCommand;
 import com.redsaludandina.episode.internal.application.command.CloseTeleconsultationCommand;
 import com.redsaludandina.episode.internal.application.command.OpenEpisodeCommand;
 import com.redsaludandina.episode.internal.application.command.RecordCareCommand;
 import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.domain.ClinicalId;
+import com.redsaludandina.shared.infrastructure.web.AuthenticatedUser;
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,15 +34,18 @@ public class EpisodeCommandController {
     private final CommandHandler<RecordCareCommand> recordCare;
     private final CommandHandler<AttachFileCommand> attachFile;
     private final CommandHandler<CloseTeleconsultationCommand> closeTeleconsultation;
+    private final CommandHandler<AuthorizeEpisodeAccessCommand> authorizeAccess;
 
     public EpisodeCommandController(CommandHandler<OpenEpisodeCommand> openEpisode,
                                     CommandHandler<RecordCareCommand> recordCare,
                                     CommandHandler<AttachFileCommand> attachFile,
-                                    CommandHandler<CloseTeleconsultationCommand> closeTeleconsultation) {
+                                    CommandHandler<CloseTeleconsultationCommand> closeTeleconsultation,
+                                    CommandHandler<AuthorizeEpisodeAccessCommand> authorizeAccess) {
         this.openEpisode = openEpisode;
         this.recordCare = recordCare;
         this.attachFile = attachFile;
         this.closeTeleconsultation = closeTeleconsultation;
+        this.authorizeAccess = authorizeAccess;
     }
 
     record OpenEpisodeRequest(String episodeId, String patientId, String slotId, String centerId) {
@@ -76,11 +81,14 @@ public class EpisodeCommandController {
 
     /**
      * POST /episodes/{id}/attachments → AttachFileHandler (el archivo ya está en S3; aquí solo se asocia).
+     * Exige el mismo acceso al episodio que pedir la URL de subida.
      */
     @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales')")
     @PostMapping("/{episodeId}/attachments")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void attach(@PathVariable String episodeId, @RequestBody AttachFileRequest request) {
+    void attach(@PathVariable String episodeId, @RequestBody AttachFileRequest request,
+                @AuthenticatedUser String userId) {
+        authorizeAccess.handle(new AuthorizeEpisodeAccessCommand(ClinicalId.of(episodeId), userId));
         attachFile.handle(new AttachFileCommand(ClinicalId.of(episodeId), ClinicalId.of(request.attachmentId()),
                 request.type(), request.storageKey(), request.sha256()));
     }

@@ -15,6 +15,7 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `tools/cognito-provisioner/` | Herramienta Java (Spring Boot + AWS SDK) que crea el user pool de Cognito, su cliente y los usuarios de ejemplo. No se despliega. |
 | `.github/` | CI/CD con GitHub Actions: pruebas y arquitectura en cada PR, despliegue automático a ECS al hacer merge a `main`. |
 | `deploy/iam/` | Políticas IAM de permisos mínimos: el rol OIDC con el que GitHub despliega y el aprovisionador de Cognito. |
+| `deploy/storage/` | Bucket, clave KMS y rol de tarea de los adjuntos clínicos. |
 | `deploy/operations/` | Roles de ejecución exclusivos del monolito, alarmas de CloudWatch y limpieza de imágenes en ECR. |
 | `deploy/aurora/` | Usuarios de base de datos con permisos mínimos y el script que los aplica en Aurora. |
 | `Dockerfile`, `deploy/ecs/` | Imagen del JAR único, [guía de despliegue en ECS con ALB](deploy/ecs/GUIA-DESPLIEGUE-ECS.md) y [cómo publicar una versión nueva en ECR (`latest` + `X.Y.Z`)](deploy/ecs/PUBLICAR-IMAGEN-ECR.md). |
@@ -289,7 +290,7 @@ La del maestro se cambia igual en el secreto `redsalud-andina/aurora` (usuario `
 | `redsalud-monolito-execution` | La tarea del monolito | `aurora-app` y `aurora-migrator` |
 | `redsalud-monolito-database-admin` | `apply-database-roles.ps1` | Los anteriores y el del maestro |
 
-GitHub Actions solo puede entregar a ECS el primero.
+GitHub Actions solo puede entregar a ECS el primero y el rol de tarea `redsalud-monolito-task` ([Adjuntos en S3](#adjuntos-en-s3)).
 
 | Alarma | Se activa cuando |
 | --- | --- |
@@ -312,6 +313,31 @@ aws cloudformation deploy --region us-east-1 --stack-name redsalud-monolito-oper
 ```
 
 **Imágenes.** El repositorio `redsalud-andina-b` de ECR analiza las vulnerabilidades de los paquetes del sistema de cada imagen al subirla (no las de las librerías Java) y conserva las 30 más recientes ([`ecr-lifecycle-policy.json`](deploy/operations/ecr-lifecycle-policy.json)). El `Dockerfile` instala los parches de Ubuntu en cada construcción, con una capa que el pipeline renueva cada día.
+
+### Adjuntos en S3
+
+Los exámenes e imágenes no pasan por la API: el dispositivo los envía directo a S3 con un enlace temporal que firma el servidor.
+
+```
+1. GET  /episodes/{id}/attachments/{adjunto}/upload-link?sha256=...   la API autoriza y firma el enlace
+2. PUT  <enlace>, con los encabezados que devolvió el paso 1          el archivo va directo a S3
+3. POST /episodes/{id}/attachments                                    la API lo asocia al episodio
+4. GET  /episodes/{id}/attachments/{adjunto}?reason=...               audita la lectura y firma la descarga
+```
+
+[`deploy/storage/attachments.yml`](deploy/storage/attachments.yml) crea el bucket `redsalud-monolito-attachments-<cuenta>`, su clave KMS y el rol `redsalud-monolito-task`, con el que la tarea firma los enlaces.
+
+- **Enlaces de 10 minutos.** Llevan firmados el cifrado KMS y la huella SHA-256: S3 rechaza un archivo distinto al anunciado.
+- **Un adjunto no se reemplaza.** S3 responde 412 si ya existe. Una corrección se sube como adjunto nuevo. Si una subida se reintenta y devuelve 412, el archivo ya había llegado.
+- **Permisos mínimos.** El rol solo lee y escribe bajo `episodes/`; no puede listar ni borrar.
+- **Bucket.** Privado, solo HTTPS, cifrado y con versiones; las versiones reemplazadas o eliminadas se borran a los 30 días. El bucket y la clave se conservan aunque se borre el stack.
+
+Límites actuales: el enlace no fija un tamaño máximo, y la API no comprueba que el archivo haya llegado a S3 al asociarlo, porque en modo sin conexión puede subirse después.
+
+```powershell
+$user = (aws sts get-caller-identity --query Arn --output text).Split('/')[-1]
+aws cloudformation deploy --region us-east-1 --stack-name redsalud-monolito-adjuntos --template-file deploy\storage\attachments.yml --capabilities CAPABILITY_NAMED_IAM --tags "Estudiante=$user" "Project=RedSalud-Andina"
+```
 
 ## Autenticación con Cognito (JWT)
 

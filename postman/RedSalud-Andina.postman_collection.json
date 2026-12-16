@@ -541,7 +541,9 @@
                   "const expectedKey = 'episodes/' + pm.collectionVariables.get('episodeId') + '/attachments/' + pm.collectionVariables.get('attachmentId');",
                   "pm.test('El servidor asigna la clave del adjunto', () => pm.expect(body.storageKey).to.eql(expectedKey));",
                   "pm.test('URL prefirmada de subida', () => pm.expect(body.url).to.include('X-Amz-Signature'));",
-                  "pm.test('La firma caduca', () => pm.expect(body.expiresAt).to.be.a('string'));"
+                  "pm.test('La firma caduca', () => pm.expect(body.expiresAt).to.be.a('string'));",
+                  "pm.collectionVariables.set('uploadUrl', body.url);",
+                  "pm.collectionVariables.set('uploadHeaders', JSON.stringify(body.headers));"
                 ]
               }
             }
@@ -554,8 +556,99 @@
                 "value": "{{ruralDoctor}}"
               }
             ],
-            "url": "{{episodeUrl}}/episodes/{{episodeId}}/attachments/{{attachmentId}}/upload-link?sha256=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "url": "{{episodeUrl}}/episodes/{{episodeId}}/attachments/{{attachmentId}}/upload-link?sha256=ba2e5216140392d7334fa6da50631da7f6b4b722c0ca6827db9bd920a13a4787",
             "description": ""
+          }
+        },
+        {
+          "name": "Upload file to S3 (AWS only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// En local los enlaces se firman con credenciales ficticias y no hay bucket: solo se prueba contra AWS.",
+                  "if (!pm.environment.get('cognitoClientId')) {",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "// S3 exige los mismos encabezados que el servidor firmó en el enlace.",
+                  "const signedHeaders = JSON.parse(pm.collectionVariables.get('uploadHeaders') || '{}');",
+                  "Object.keys(signedHeaders).filter((name) => name !== 'host')",
+                  "    .forEach((name) => pm.request.headers.upsert({ key: name, value: signedHeaders[name][0] }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('S3 acepta el archivo: 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Queda cifrado con KMS', () => pm.expect(pm.response.headers.get('x-amz-server-side-encryption')).to.eql('aws:kms'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": "{{uploadUrl}}",
+            "description": "El archivo viaja directo a S3, sin pasar por la API y sin token: la autorización es la firma del enlace.",
+            "body": {
+              "mode": "raw",
+              "raw": "Examen de prueba RedSalud Andina"
+            }
+          }
+        },
+        {
+          "name": "Replace uploaded file is rejected (AWS only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// En local los enlaces se firman con credenciales ficticias y no hay bucket: solo se prueba contra AWS.",
+                  "if (!pm.environment.get('cognitoClientId')) {",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "// S3 exige los mismos encabezados que el servidor firmó en el enlace.",
+                  "const signedHeaders = JSON.parse(pm.collectionVariables.get('uploadHeaders') || '{}');",
+                  "Object.keys(signedHeaders).filter((name) => name !== 'host')",
+                  "    .forEach((name) => pm.request.headers.upsert({ key: name, value: signedHeaders[name][0] }));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Un adjunto no se reemplaza: 412', () => pm.response.to.have.status(412));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": "{{uploadUrl}}",
+            "description": "El enlace lleva firmado If-None-Match: S3 conserva el original.",
+            "body": {
+              "mode": "raw",
+              "raw": "Examen de prueba RedSalud Andina"
+            }
           }
         },
         {
@@ -587,7 +680,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"attachmentId\": \"{{attachmentId}}\",\n  \"type\": \"EXAM\",\n  \"storageKey\": \"{{storageKey}}\",\n  \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n}"
+              "raw": "{\n  \"attachmentId\": \"{{attachmentId}}\",\n  \"type\": \"EXAM\",\n  \"storageKey\": \"{{storageKey}}\",\n  \"sha256\": \"ba2e5216140392d7334fa6da50631da7f6b4b722c0ca6827db9bd920a13a4787\"\n}"
             }
           }
         },
@@ -681,7 +774,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "pm.test('URL prefirmada', () => pm.expect(pm.response.json().url).to.include('X-Amz-Signature'));"
+                  "pm.test('URL prefirmada', () => pm.expect(pm.response.json().url).to.include('X-Amz-Signature'));",
+                  "pm.collectionVariables.set('downloadUrl', pm.response.json().url);"
                 ]
               }
             }
@@ -696,6 +790,39 @@
             ],
             "url": "{{episodeUrl}}/episodes/{{episodeId}}/attachments/{{attachmentId}}?reason=Revisar%20examen",
             "description": ""
+          }
+        },
+        {
+          "name": "Download file from S3 (AWS only)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// En local los enlaces se firman con credenciales ficticias y no hay bucket: solo se prueba contra AWS.",
+                  "if (!pm.environment.get('cognitoClientId')) {",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Es el mismo archivo', () => pm.expect(pm.response.text()).to.eql('Examen de prueba RedSalud Andina'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{downloadUrl}}",
+            "description": "Descarga directa desde S3 con el enlace temporal."
           }
         },
         {
