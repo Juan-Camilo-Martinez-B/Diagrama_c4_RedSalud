@@ -8,6 +8,7 @@ public record ItemResult(String changeId, ItemStatus status, String code, String
     public static final String INVALID_DATA = "INVALID_DATA";
     public static final String UNAVAILABLE = "UNAVAILABLE";
     public static final String ORDER_PENDING = "ORDER_PENDING";
+    public static final String FORBIDDEN = "FORBIDDEN";
     public static final String REQUIRES_SERVER = "REQUIRES_SERVER";
 
     public ItemResult {

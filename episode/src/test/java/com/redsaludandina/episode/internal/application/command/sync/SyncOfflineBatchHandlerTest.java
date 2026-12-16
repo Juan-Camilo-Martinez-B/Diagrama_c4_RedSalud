@@ -11,6 +11,7 @@ import com.redsaludandina.episode.internal.domain.sync.ItemStatus;
 import com.redsaludandina.episode.internal.domain.sync.SyncReceipt;
 import com.redsaludandina.shared.application.DirectUnitOfWork;
 import com.redsaludandina.shared.application.DuplicateRecordException;
+import com.redsaludandina.shared.application.ForbiddenAccessException;
 import com.redsaludandina.shared.application.ResourceNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,7 +31,7 @@ import org.junit.jupiter.api.Test;
  * Prueba del caso de uso completo con dobles en memoria (repositorio de recibos en un Map, DirectUnitOfWork
  * y handlers que registran lo aplicado). Cubre: orden por agregado, REQUIRES_SERVER, repetición sin
  * reaplicar, mismo lote en otro orden, recibo que sobrevive a otra instancia del handler, 422 por clave
- * reutilizada, carrera con otra entrega y reproceso de pendientes.
+ * reutilizada, carrera con otra entrega, reproceso de pendientes y rechazo de episodios sin acceso.
  */
 class SyncOfflineBatchHandlerTest {
 
@@ -58,9 +59,16 @@ class SyncOfflineBatchHandlerTest {
                 command -> applied.add("open"),
                 command -> applied.add("care:" + command.field()),
                 command -> applied.add("attach"),
-                command -> close());
+                command -> close(),
+                command -> authorize(command.userId()));
         handler = new SyncOfflineBatchHandler(receipts, target, new DirectUnitOfWork(),
                 Clock.fixed(STAMP, ZoneOffset.UTC));
+    }
+
+    private static void authorize(String userId) {
+        if (!"med-1".equals(userId)) {
+            throw new ForbiddenAccessException("El recurso es de otro centro");
+        }
     }
 
     private void close() {
@@ -85,7 +93,7 @@ class SyncOfflineBatchHandlerTest {
 
     @Test
     void appliesInAggregateOrderAndRejectsSlotsAtTheEdge() {
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
 
         assertThat(applied).containsExactly("open", "care:REASON", "close");
         assertThat(statuses("k-1")).containsExactly(ItemStatus.APPLIED, ItemStatus.APPLIED, ItemStatus.APPLIED,
@@ -95,11 +103,26 @@ class SyncOfflineBatchHandlerTest {
     }
 
     @Test
+    void aUserWithoutAccessCannotChangeTheEpisodeAndIsNotAskedToRetry() {
+        String episode = ulid(1);
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-2", List.of(
+                new OfflineItem("c1", episode, 1, new OfflineChange.RecordCare(episode, "REASON", "Fiebre", STAMP)),
+                new OfflineItem("c2", episode, 2, new OfflineChange.AttachFile(episode, ulid(2), "EXAM", "key", "hash")),
+                new OfflineItem("c3", episode, 3, new OfflineChange.CloseTeleconsultation(episode)),
+                new OfflineItem("c4", ulid(3), 1, new OfflineChange.OpenEpisode(ulid(3), "pac-2", null)))));
+
+        assertThat(applied).containsExactly("open");
+        assertThat(statuses("k-1")).containsExactly(ItemStatus.REJECTED, ItemStatus.REJECTED, ItemStatus.REJECTED,
+                ItemStatus.APPLIED);
+        assertThat(stored.get("k-1").result().items().get(0).code()).isEqualTo(ItemResult.FORBIDDEN);
+    }
+
+    @Test
     void theSameBatchIsReplayedWithoutApplyingAnything() {
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
         applied.clear();
 
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
 
         assertThat(applied).isEmpty();
         assertThat(stored.get("k-1").replayed()).isTrue();
@@ -107,12 +130,12 @@ class SyncOfflineBatchHandlerTest {
 
     @Test
     void theSameBatchInAnotherOrderIsTheSameDelivery() {
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
         applied.clear();
         List<OfflineItem> reversed = new ArrayList<>(batch());
         Collections.reverse(reversed);
 
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", reversed));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", reversed));
 
         assertThat(applied).isEmpty();
         assertThat(stored.get("k-1").replayed()).isTrue();
@@ -120,11 +143,11 @@ class SyncOfflineBatchHandlerTest {
 
     @Test
     void aNewHandlerReplaysFromTheStoredReceipt() {
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
         applied.clear();
         setUp();
 
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
 
         assertThat(applied).isEmpty();
         assertThat(stored.get("k-1").replayed()).isTrue();
@@ -132,9 +155,9 @@ class SyncOfflineBatchHandlerTest {
 
     @Test
     void theSameKeyWithAnotherBatchIsRejected() {
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
 
-        assertThatThrownBy(() -> handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch().subList(0, 1))))
+        assertThatThrownBy(() -> handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch().subList(0, 1))))
                 .isInstanceOf(IdempotencyKeyReusedException.class);
     }
 
@@ -142,7 +165,7 @@ class SyncOfflineBatchHandlerTest {
     void aRaceWithAnotherDeliveryCountsAsAlreadyApplied() {
         closeFailure = new DuplicateRecordException("ya existe", null);
 
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
 
         assertThat(statuses("k-1").get(0)).isEqualTo(ItemStatus.ALREADY_APPLIED);
     }
@@ -150,11 +173,11 @@ class SyncOfflineBatchHandlerTest {
     @Test
     void aPendingChangeIsProcessedAgainOnTheNextDelivery() {
         closeFailure = new ResourceNotFoundException("el episodio");
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
         assertThat(statuses("k-1").get(0)).isEqualTo(ItemStatus.PENDING);
 
         closeFailure = null;
-        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", batch()));
+        handler.handle(new SyncOfflineBatchCommand("k-1", "centro-a", "med-1", batch()));
 
         assertThat(statuses("k-1").get(0)).isEqualTo(ItemStatus.APPLIED);
         assertThat(stored.get("k-1").replayed()).isFalse();

@@ -117,10 +117,11 @@ public class EpisodeConfiguration {
     @Bean
     SyncOfflineBatchHandler syncOfflineBatchHandler(SyncReceiptJpaRepository receipts, OpenEpisodeHandler open,
                                                     RecordCareHandler recordCare, AttachFileHandler attachFile,
-                                                    CloseTeleconsultationHandler close, UnitOfWork unitOfWork,
+                                                    CloseTeleconsultationHandler close,
+                                                    AuthorizeEpisodeAccessHandler authorize, UnitOfWork unitOfWork,
                                                     Clock clock) {
         return new SyncOfflineBatchHandler(new JpaSyncReceiptRepository(receipts, JSON),
-                new OfflineChangeTarget(open, recordCare, attachFile, close), unitOfWork, clock);
+                new OfflineChangeTarget(open, recordCare, attachFile, close, authorize), unitOfWork, clock);
     }
 
     // ------------------------------------------------------------------ consultas

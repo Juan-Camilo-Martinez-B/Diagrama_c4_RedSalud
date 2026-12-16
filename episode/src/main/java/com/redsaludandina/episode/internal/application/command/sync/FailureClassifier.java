@@ -2,6 +2,7 @@ package com.redsaludandina.episode.internal.application.command.sync;
 
 import com.redsaludandina.episode.internal.domain.sync.ItemResult;
 import com.redsaludandina.shared.application.DuplicateRecordException;
+import com.redsaludandina.shared.application.ForbiddenAccessException;
 import com.redsaludandina.shared.application.ResourceNotFoundException;
 import com.redsaludandina.shared.domain.BusinessRuleException;
 import java.util.List;
@@ -13,7 +14,7 @@ import java.util.function.BiFunction;
  *
  * Lo invoca SyncBatchProcessor.apply. Mapa: DuplicateRecordException → ALREADY_APPLIED;
  * BusinessRuleException → REJECTED con su código; ResourceNotFoundException → PENDING (UNAVAILABLE);
- * IllegalArgumentException → REJECTED (INVALID_DATA). Patrón: Chain of Responsibility como tabla.
+ * ForbiddenAccessException → REJECTED (FORBIDDEN); IllegalArgumentException → REJECTED (INVALID_DATA). Patrón: Chain of Responsibility como tabla.
  */
 final class FailureClassifier {
 
@@ -24,6 +25,8 @@ final class FailureClassifier {
             new Rule(DuplicateRecordException.class, (changeId, failure) -> ItemResult.alreadyApplied(changeId)),
             new Rule(BusinessRuleException.class, (changeId, failure) ->
                     ItemResult.rejected(changeId, ((BusinessRuleException) failure).code(), failure.getMessage())),
+            new Rule(ForbiddenAccessException.class, (changeId, failure) ->
+                    ItemResult.rejected(changeId, ItemResult.FORBIDDEN, failure.getMessage())),
             new Rule(ResourceNotFoundException.class, (changeId, failure) ->
                     ItemResult.pending(changeId, ItemResult.UNAVAILABLE, failure.getMessage())),
             new Rule(IllegalArgumentException.class, (changeId, failure) ->

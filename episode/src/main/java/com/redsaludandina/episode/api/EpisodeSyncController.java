@@ -5,6 +5,7 @@ import com.redsaludandina.episode.internal.application.query.GetSyncResultQuery;
 import com.redsaludandina.episode.internal.application.query.SyncResultView;
 import com.redsaludandina.shared.application.cqrs.CommandHandler;
 import com.redsaludandina.shared.application.cqrs.QueryHandler;
+import com.redsaludandina.shared.infrastructure.web.AuthenticatedUser;
 import com.redsaludandina.shared.infrastructure.web.Headers;
 import java.util.List;
 import java.util.Optional;
@@ -42,14 +43,15 @@ public class EpisodeSyncController {
     /**
      * POST /episodes/sync con encabezado Idempotency-Key. 201 = lote procesado ahora; 200 = se repitió la
      * respuesta guardada (replayed). La respuesta siempre se lee del recibo persistido, así dos instancias
-     * del servicio contestan igual.
+     * del servicio contestan igual. Un cambio sobre un episodio sin acceso sale REJECTED (FORBIDDEN) y los
+     * demás se aplican.
      */
     @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales')")
     @PostMapping("/episodes/sync")
     ResponseEntity<SyncResultView> sync(@RequestHeader(Headers.IDEMPOTENCY_KEY) String idempotencyKey,
-                                        @RequestBody SyncBatchRequest request) {
+                                        @RequestBody SyncBatchRequest request, @AuthenticatedUser String userId) {
         List<SyncItemRequest> items = Optional.ofNullable(request.items()).orElse(List.of());
-        syncBatch.handle(new SyncOfflineBatchCommand(idempotencyKey, request.centerId(),
+        syncBatch.handle(new SyncOfflineBatchCommand(idempotencyKey, request.centerId(), userId,
                 items.stream().map(SyncItemRequest::toItem).toList()));
         SyncResultView result = getSyncResult.handle(new GetSyncResultQuery(idempotencyKey.strip()));
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED).body(result);
