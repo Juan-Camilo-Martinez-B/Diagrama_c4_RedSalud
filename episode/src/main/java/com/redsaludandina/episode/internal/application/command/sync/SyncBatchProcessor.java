@@ -25,11 +25,11 @@ final class SyncBatchProcessor {
     /**
      * Devuelve los resultados en el ORDEN ORIGINAL del lote aunque se apliquen ordenados por agregado.
      */
-    SyncResult process(String centerId, List<OfflineItem> items) {
+    SyncResult process(BatchOrigin origin, List<OfflineItem> items) {
         ItemResult[] results = new ItemResult[items.size()];
         Set<String> stoppedAggregates = new HashSet<>();
         for (int index : inAggregateOrder(items)) {
-            results[index] = processInOrder(centerId, items.get(index), stoppedAggregates);
+            results[index] = processInOrder(origin, items.get(index), stoppedAggregates);
         }
         return new SyncResult(List.of(results));
     }
@@ -45,11 +45,11 @@ final class SyncBatchProcessor {
      * Si el agregado quedó detenido por un pendiente anterior, este cambio también queda pendiente
      * (ORDER_PENDING) para no aplicar, por ejemplo, "cerrar" sin "abrir".
      */
-    private ItemResult processInOrder(String centerId, OfflineItem item, Set<String> stoppedAggregates) {
+    private ItemResult processInOrder(BatchOrigin origin, OfflineItem item, Set<String> stoppedAggregates) {
         ItemResult result = stoppedAggregates.contains(item.aggregateId())
                 ? ItemResult.pending(item.changeId(), ItemResult.ORDER_PENDING,
                         "Espera a que se aplique un cambio anterior del mismo agregado")
-                : apply(centerId, item);
+                : apply(origin, item);
         if (result.isPending()) {
             stoppedAggregates.add(item.aggregateId());
         }
@@ -59,9 +59,9 @@ final class SyncBatchProcessor {
     /**
      * Cada cambio corre su propio handler (y su propia transacción). Cualquier excepción se clasifica.
      */
-    private ItemResult apply(String centerId, OfflineItem item) {
+    private ItemResult apply(BatchOrigin origin, OfflineItem item) {
         try {
-            Require.notNull(item.change(), "change").applyTo(target, centerId);
+            Require.notNull(item.change(), "change").applyTo(target, origin);
             return ItemResult.applied(item.changeId());
         } catch (RuntimeException failure) {
             return FailureClassifier.classify(item.changeId(), failure);

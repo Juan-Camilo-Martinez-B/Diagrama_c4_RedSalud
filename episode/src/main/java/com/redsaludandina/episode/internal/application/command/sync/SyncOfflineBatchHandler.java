@@ -46,16 +46,16 @@ public final class SyncOfflineBatchHandler implements CommandHandler<SyncOffline
     @Override
     public void handle(SyncOfflineBatchCommand command) {
         String key = SyncReceipt.validKey(command.idempotencyKey());
-        String centerId = Require.text(command.centerId(), "centerId");
+        BatchOrigin origin = new BatchOrigin(command.centerId(), command.userId());
         List<OfflineItem> items = Require.notNull(command.items(), "items");
-        String batchHash = BatchFingerprint.of(centerId, items);
+        String batchHash = BatchFingerprint.of(origin.centerId(), items);
         Optional<SyncReceipt> previous = unitOfWork.call(() -> receipts.find(key));
         previous.ifPresent(receipt -> receipt.requireSameBatch(batchHash));
         if (previous.filter(SyncReceipt::canReplay).isPresent()) {
             save(previous.get().asReplay());
             return;
         }
-        SyncResult result = processor.process(centerId, items);
+        SyncResult result = processor.process(origin, items);
         save(SyncReceipt.first(key, batchHash, result, clock.instant()));
     }
 

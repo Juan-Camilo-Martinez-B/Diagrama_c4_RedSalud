@@ -1,6 +1,7 @@
 package com.redsaludandina.episode.internal.application.command.sync;
 
 import com.redsaludandina.episode.internal.application.command.AttachFileCommand;
+import com.redsaludandina.episode.internal.application.command.AuthorizeEpisodeAccessCommand;
 import com.redsaludandina.episode.internal.application.command.CloseTeleconsultationCommand;
 import com.redsaludandina.episode.internal.application.command.OpenEpisodeCommand;
 import com.redsaludandina.episode.internal.application.command.RecordCareCommand;
@@ -18,15 +19,16 @@ public sealed interface OfflineChange {
 
     /**
      * Aplica el cambio reutilizando el CommandHandler en línea correspondiente (patrón Command/Visitor
-     * simplificado mediante sealed interface).
+     * simplificado mediante sealed interface). Los que modifican un episodio exigen antes que el usuario del
+     * lote tenga acceso a él.
      */
-    void applyTo(OfflineChangeTarget target, String centerId);
+    void applyTo(OfflineChangeTarget target, BatchOrigin origin);
 
     record OpenEpisode(String episodeId, String patientId, String slotId) implements OfflineChange {
         @Override
-        public void applyTo(OfflineChangeTarget target, String centerId) {
+        public void applyTo(OfflineChangeTarget target, BatchOrigin origin) {
             target.open().handle(new OpenEpisodeCommand(ClinicalId.of(episodeId), patientId,
-                    ClinicalId.ofNullable(slotId), centerId));
+                    ClinicalId.ofNullable(slotId), origin.centerId()));
         }
 
         @Override
@@ -38,8 +40,10 @@ public sealed interface OfflineChange {
 
     record RecordCare(String episodeId, String field, String text, Instant stampedAt) implements OfflineChange {
         @Override
-        public void applyTo(OfflineChangeTarget target, String centerId) {
-            target.recordCare().handle(new RecordCareCommand(ClinicalId.of(episodeId), field, text, centerId, stampedAt));
+        public void applyTo(OfflineChangeTarget target, BatchOrigin origin) {
+            authorize(target, origin, episodeId);
+            target.recordCare().handle(new RecordCareCommand(ClinicalId.of(episodeId), field, text, origin.centerId(),
+                    stampedAt));
         }
 
         @Override
@@ -52,7 +56,8 @@ public sealed interface OfflineChange {
     record AttachFile(String episodeId, String attachmentId, String type, String storageKey, String sha256)
             implements OfflineChange {
         @Override
-        public void applyTo(OfflineChangeTarget target, String centerId) {
+        public void applyTo(OfflineChangeTarget target, BatchOrigin origin) {
+            authorize(target, origin, episodeId);
             target.attachFile().handle(new AttachFileCommand(ClinicalId.of(episodeId), ClinicalId.of(attachmentId),
                     type, storageKey, sha256));
         }
@@ -66,7 +71,8 @@ public sealed interface OfflineChange {
 
     record CloseTeleconsultation(String episodeId) implements OfflineChange {
         @Override
-        public void applyTo(OfflineChangeTarget target, String centerId) {
+        public void applyTo(OfflineChangeTarget target, BatchOrigin origin) {
+            authorize(target, origin, episodeId);
             target.close().handle(new CloseTeleconsultationCommand(ClinicalId.of(episodeId)));
         }
 
@@ -78,7 +84,7 @@ public sealed interface OfflineChange {
 
     record BookSlot(String slotId, String bookingId, String patientId) implements OfflineChange {
         @Override
-        public void applyTo(OfflineChangeTarget target, String centerId) {
+        public void applyTo(OfflineChangeTarget target, BatchOrigin origin) {
             throw requiresServer();
         }
 
@@ -91,7 +97,7 @@ public sealed interface OfflineChange {
 
     record SignPrescription(String prescriptionId) implements OfflineChange {
         @Override
-        public void applyTo(OfflineChangeTarget target, String centerId) {
+        public void applyTo(OfflineChangeTarget target, BatchOrigin origin) {
             throw requiresServer();
         }
 
@@ -99,6 +105,10 @@ public sealed interface OfflineChange {
         public String toString() {
             return CanonicalText.join("SIGN_PRESCRIPTION", CanonicalText.field(prescriptionId));
         }
+    }
+
+    private static void authorize(OfflineChangeTarget target, BatchOrigin origin, String episodeId) {
+        target.authorize().handle(new AuthorizeEpisodeAccessCommand(ClinicalId.of(episodeId), origin.userId()));
     }
 
     /**

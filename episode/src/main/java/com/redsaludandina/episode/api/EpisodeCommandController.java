@@ -24,7 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * CQRS lado comando. Los handlers se inyectan por su interfaz genérica CommandHandler<...> (los crea
  * EpisodeConfiguration). La API solo conoce la capa de aplicación; ArchUnit le prohíbe ver dominio o
- * infraestructura. Los ids (ULID) los genera el cliente.
+ * infraestructura. Los ids (ULID) los genera el cliente. Modificar un episodio existente exige, además del
+ * grupo, que identity autorice el acceso a ESE episodio; la negación responde 403 y queda auditada.
  */
 @RestController
 @RequestMapping("/episodes")
@@ -74,21 +75,22 @@ public class EpisodeCommandController {
     @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales', 'GROUP_especialistas')")
     @PutMapping("/{episodeId}/care/{field}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void recordCare(@PathVariable String episodeId, @PathVariable String field, @RequestBody RecordCareRequest request) {
+    void recordCare(@PathVariable String episodeId, @PathVariable String field, @RequestBody RecordCareRequest request,
+                    @AuthenticatedUser String userId) {
+        requireAccess(episodeId, userId);
         recordCare.handle(new RecordCareCommand(ClinicalId.of(episodeId), field, request.text(), request.centerId(),
                 request.stampedAt()));
     }
 
     /**
      * POST /episodes/{id}/attachments → AttachFileHandler (el archivo ya está en S3; aquí solo se asocia).
-     * Exige el mismo acceso al episodio que pedir la URL de subida.
      */
     @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales')")
     @PostMapping("/{episodeId}/attachments")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void attach(@PathVariable String episodeId, @RequestBody AttachFileRequest request,
                 @AuthenticatedUser String userId) {
-        authorizeAccess.handle(new AuthorizeEpisodeAccessCommand(ClinicalId.of(episodeId), userId));
+        requireAccess(episodeId, userId);
         attachFile.handle(new AttachFileCommand(ClinicalId.of(episodeId), ClinicalId.of(request.attachmentId()),
                 request.type(), request.storageKey(), request.sha256()));
     }
@@ -99,7 +101,12 @@ public class EpisodeCommandController {
     @PreAuthorize("hasAnyAuthority('GROUP_medicos-rurales', 'GROUP_especialistas')")
     @PostMapping("/{episodeId}/closure")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void close(@PathVariable String episodeId) {
+    void close(@PathVariable String episodeId, @AuthenticatedUser String userId) {
+        requireAccess(episodeId, userId);
         closeTeleconsultation.handle(new CloseTeleconsultationCommand(ClinicalId.of(episodeId)));
+    }
+
+    private void requireAccess(String episodeId, String userId) {
+        authorizeAccess.handle(new AuthorizeEpisodeAccessCommand(ClinicalId.of(episodeId), userId));
     }
 }
