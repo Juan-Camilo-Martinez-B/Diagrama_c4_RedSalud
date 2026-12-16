@@ -1,6 +1,7 @@
 package com.redsaludandina.identity.internal.infrastructure.persistence;
 
 import com.redsaludandina.identity.internal.domain.model.AccessAttributes;
+import com.redsaludandina.identity.internal.domain.model.EmailAddress;
 import com.redsaludandina.identity.internal.domain.model.Role;
 import com.redsaludandina.identity.internal.domain.model.User;
 import jakarta.persistence.CollectionTable;
@@ -17,7 +18,7 @@ import java.util.Set;
 /**
  * Fila JPA del perfil de acceso. El dominio no la conoce: se traduce con {@link #toDomain()}.
  *
- * Tablas: identity.user_account y identity.related_patient (V1__schema.sql). Patrón: Data Mapper (entidad
+ * Tablas: identity.user_account y identity.related_patient (V1__schema.sql, V1102__account_email.sql). Patrón: Data Mapper (entidad
  * de persistencia separada del modelo de dominio).
  */
 @Entity
@@ -35,12 +36,24 @@ public class UserEntity {
 
     private String specialty;
 
+    /** Solo lo tienen quienes se registraron por su cuenta. */
+    private String email;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(schema = "identity", name = "related_patient", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "patient_id")
     private Set<String> relatedPatients = new HashSet<>();
 
     protected UserEntity() {
+    }
+
+    UserEntity(User user, EmailAddress email) {
+        this.id = user.id();
+        this.role = user.role().name();
+        this.centerId = user.attributes().centerId();
+        this.specialty = user.attributes().specialty();
+        this.relatedPatients = new HashSet<>(user.attributes().relatedPatients());
+        this.email = email.value();
     }
 
     User toDomain() {
