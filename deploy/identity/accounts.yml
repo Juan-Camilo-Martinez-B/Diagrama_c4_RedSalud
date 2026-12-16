@@ -1,0 +1,34 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  RedSalud Andina - Cuentas de usuario del monolito: lo que el rol de la tarea ECS puede hacer en el user pool
+  de Cognito al confirmar un registro o cambiar una contrasena.
+
+# Registrarse, iniciar sesion y pedir codigos son operaciones publicas de Cognito y no necesitan permisos IAM.
+# Solo estas tres son de administrador. IAM no permite limitar AdminAddUserToGroup a un grupo: que el registro
+# solo entregue el grupo pacientes lo garantiza el codigo (CognitoAccounts).
+
+Parameters:
+  UserPoolId:
+    Type: String
+    Description: User pool del monolito (REDSALUD_COGNITO_USER_POOL).
+  TaskRoleName:
+    Type: String
+    Default: redsalud-monolito-task
+    Description: Rol de la tarea ECS, creado por deploy/storage/attachments.yml.
+
+Resources:
+  ManageAccounts:
+    Type: AWS::IAM::RolePolicy
+    Properties:
+      PolicyName: manage-accounts
+      RoleName: !Ref TaskRoleName
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ConfirmSignUpAndCloseSessions
+            Effect: Allow
+            Action:
+              - 'cognito-idp:AdminAddUserToGroup'
+              - 'cognito-idp:AdminGetUser'
+              - 'cognito-idp:AdminUserGlobalSignOut'
+            Resource: !Sub 'arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${UserPoolId}'

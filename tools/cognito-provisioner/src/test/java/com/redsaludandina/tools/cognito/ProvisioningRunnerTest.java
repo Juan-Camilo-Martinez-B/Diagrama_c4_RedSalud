@@ -27,6 +27,8 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserP
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolClientResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CreateUserPoolResponse;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.DeletionProtectionType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.DescribeUserPoolResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ExplicitAuthFlowsType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.GroupType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUserPoolClientsResponse;
@@ -35,6 +37,8 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.ResourceNot
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotFoundException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolClientDescription;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolDescriptionType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UpdateUserPoolRequest;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.VerifiedAttributeType;
 
 /**
  * Comprueba la idempotencia con un cliente de Cognito simulado: crea lo que falta y reutiliza lo que existe.
@@ -67,7 +71,8 @@ class ProvisioningRunnerTest {
         verify(cognito, times(2)).adminAddUserToGroup(any(Consumer.class));
 
         CreateUserPoolRequest pool = captured(CreateUserPoolRequest.class, "createUserPool");
-        assertThat(pool.adminCreateUserConfig().allowAdminCreateUserOnly()).isTrue();
+        assertThat(pool.adminCreateUserConfig().allowAdminCreateUserOnly()).isFalse();
+        assertThat(pool.autoVerifiedAttributes()).containsExactly(VerifiedAttributeType.EMAIL);
         assertThat(pool.usernameConfiguration().caseSensitive()).isFalse();
         CreateUserPoolClientRequest client = captured(CreateUserPoolClientRequest.class, "createUserPoolClient");
         assertThat(client.generateSecret()).isFalse();
@@ -82,12 +87,18 @@ class ProvisioningRunnerTest {
     void existingResourcesAreReusedAndStoredPasswordsKept() {
         poolsListed(UserPoolDescriptionType.builder().id("us-east-1_old").name("pool").build());
         clientsListed(UserPoolClientDescription.builder().clientId("client-old").clientName("api").build());
+        when(cognito.describeUserPool(any(Consumer.class))).thenReturn(DescribeUserPoolResponse.builder()
+                .userPool(pool -> pool.userPoolTags(Map.of("Estudiante", "alguien"))).build());
         when(vault.load("secret")).thenReturn(new TreeMap<>(Map.of("med-1", "Stored-1!aaaaaaaaaaaaaaa",
                 "pac-1", "Stored-2!aaaaaaaaaaaaaaa")));
         groupsOfUser();
 
         runner().run(null);
 
+        UpdateUserPoolRequest pool = capturedUpdate();
+        assertThat(pool.adminCreateUserConfig().allowAdminCreateUserOnly()).isFalse();
+        assertThat(pool.deletionProtection()).isEqualTo(DeletionProtectionType.ACTIVE);
+        assertThat(pool.userPoolTags()).containsEntry("Estudiante", "alguien");
         verify(cognito, never()).createGroup(any(Consumer.class));
         verify(cognito, times(2)).updateGroup(any(Consumer.class));
         verify(cognito, never()).createUserPool(any(Consumer.class));
@@ -178,6 +189,15 @@ class ProvisioningRunnerTest {
         return type.cast(type == CreateUserPoolRequest.class
                 ? ((CreateUserPoolRequest.Builder) builder).build()
                 : ((CreateUserPoolClientRequest.Builder) builder).build());
+    }
+
+    @SuppressWarnings("unchecked")
+    private UpdateUserPoolRequest capturedUpdate() {
+        ArgumentCaptor<Consumer> captor = ArgumentCaptor.forClass(Consumer.class);
+        verify(cognito).updateUserPool(captor.capture());
+        UpdateUserPoolRequest.Builder builder = UpdateUserPoolRequest.builder();
+        captor.getValue().accept(builder);
+        return builder.build();
     }
 
     @SuppressWarnings("unchecked")
