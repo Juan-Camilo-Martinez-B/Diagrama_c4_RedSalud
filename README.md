@@ -15,6 +15,7 @@ Teleconsulta rural para 14 centros y 9 especialistas. Es un **monolito modular**
 | `tools/cognito-provisioner/` | Herramienta Java (Spring Boot + AWS SDK) que crea el user pool de Cognito, su cliente y los usuarios de ejemplo. No se despliega. |
 | `.github/` | CI/CD con GitHub Actions: pruebas y arquitectura en cada PR, despliegue automático a ECS al hacer merge a `main`. |
 | `deploy/iam/` | Políticas IAM de permisos mínimos: el rol OIDC con el que GitHub despliega y el aprovisionador de Cognito. |
+| `deploy/identity/` | Permisos del rol de la tarea sobre el user pool de Cognito (CloudFormation). |
 | `deploy/storage/` | Bucket, clave KMS y rol de tarea de los adjuntos clínicos. |
 | `deploy/operations/` | Roles de ejecución exclusivos del monolito, alarmas de CloudWatch y limpieza de imágenes en ECR. |
 | `deploy/aurora/` | Usuarios de base de datos con permisos mínimos y el script que los aplica en Aurora. |
@@ -341,7 +342,7 @@ aws cloudformation deploy --region us-east-1 --stack-name redsalud-monolito-adju
 
 ## Autenticación con Cognito (JWT)
 
-Con los perfiles `aurora` y `aws`, toda petición exige un access token de Cognito, salvo `/actuator/health`, que consultan el ALB y el health check de la tarea. Cognito emite el token; el monolito es un *resource server* sin estado que solo lo verifica. La autorización tiene dos capas: el **grupo de Cognito** decide qué operaciones puede invocar cada actor, e `identity` decide la parte fina (rol, centro, paciente relacionado) y la audita.
+Con los perfiles `aurora` y `aws`, toda petición exige un access token de Cognito, salvo `/auth/...` (registro e inicio de sesión) y `/actuator/health`, que consultan el ALB y el health check de la tarea. Cognito emite el token; el monolito es un *resource server* sin estado que solo lo verifica. La autorización tiene dos capas: el **grupo de Cognito** decide qué operaciones puede invocar cada actor, e `identity` decide la parte fina (rol, centro, paciente relacionado) y la audita.
 
 **Qué se valida en cada petición** ([`SecurityConfiguration`](shared/src/main/java/com/redsaludandina/shared/infrastructure/web/SecurityConfiguration.java)):
 
@@ -382,20 +383,57 @@ Cada actor del caso es un grupo del pool. El grupo llega en el claim `cognito:gr
 | Cerrar interconsulta | gestores-red, especialistas |
 | Alertas de interconsultas, indicadores de uso | gestores-red |
 | Registro de accesos | auditores |
-| Leer episodio, adjunto o historia del legado | cualquier usuario autenticado |
+| Leer episodio, adjunto o historia del legado | cualquier usuario con grupo |
+| Registro, inicio de sesión y recuperación (`/auth/...`) | público |
+| `/api/events` | nadie (el monolito entrega los eventos en proceso) |
 
 El grupo es solo la primera capa. Leer o modificar un episodio existente (notas, adjuntos, cierre) exige además que `identity` autorice el acceso a **ese** episodio: un médico rural necesita que sea de su centro y tener relación con el paciente; un especialista, la relación con el paciente. Si no, la API responde 403 y la negación queda auditada.
 
 En la sincronización sin conexión la regla se aplica a cada cambio por separado: el que no tiene acceso sale `REJECTED` con código `FORBIDDEN`, para que el dispositivo no lo reintente, y los demás del lote se guardan. Abrir un episodio nuevo solo exige el grupo.
-| `/api/events` | nadie (el monolito entrega los eventos en proceso) |
 
-Las lecturas clínicas quedan abiertas a cualquier usuario autenticado a propósito: la decide `identity`, que niega a quien no tiene relación con el paciente (y por rol a gestores, auditores y administrativos) y **deja ese intento en el registro de accesos**. Si el grupo cortara antes, el intento no quedaría auditado.
+Las lecturas clínicas quedan abiertas a cualquier usuario con grupo a propósito: la decide `identity`, que niega a quien no tiene relación con el paciente (y por rol a gestores, auditores y administrativos) y **deja ese intento en el registro de accesos**. Si el grupo cortara antes, el intento no quedaría auditado.
 
 Dos pruebas mantienen esto en orden. [`EndpointAuthorizationTest`](architecture/src/test/java/com/redsaludandina/architecture/EndpointAuthorizationTest.java) exige que todo endpoint tenga `@PreAuthorize` y que solo nombre grupos del catálogo. [`CatalogConsistencyTest`](tools/cognito-provisioner/src/test/java/com/redsaludandina/tools/cognito/CatalogConsistencyTest.java) comprueba que los usuarios de Cognito y los perfiles de `identity` (migraciones de `db/local/identity`, cargadas en Aurora por Flyway) sean los mismos y que cada grupo corresponda al rol.
 
+### Registro e inicio de sesión
+
+`identity` publica las operaciones de cuenta. Cognito guarda la contraseña, envía los códigos y emite los tokens; Aurora guarda el correo y el perfil. La contraseña nunca se guarda en la base.
+
+| Operación (`POST`) | Qué hace | Respuesta |
+| --- | --- | --- |
+| `/auth/sign-up` | Registra un correo y envía el código | 202 con `signUpId` |
+| `/auth/sign-up/{signUpId}/code` | Reenvía el código | 202 |
+| `/auth/sign-up/{signUpId}/confirmation` | Confirma el código, da el grupo `pacientes` y crea el perfil | 204 |
+| `/auth/login` | Entra con el correo, o con el id de un usuario de ejemplo (`med-1`) | 200 con los tokens |
+| `/auth/refresh` | Entrega otro access token | 200 |
+| `/auth/logout` | Revoca el refresh token | 204 |
+| `/auth/password-recovery` | Envía un código para cambiar la contraseña | 202 |
+| `/auth/password-reset` | Cambia la contraseña y cierra las sesiones abiertas | 204 |
+
+Un código equivocado o vencido responde 409 `INVALID_CODE`; unas credenciales rechazadas, 401; demasiados intentos, 429.
+
+- **Solo se registran pacientes.** Médicos, especialistas y demás personal los crea el aprovisionador.
+- **El id lo genera el servidor.** Un paciente lee la historia que lleva su id, así que no puede elegirlo.
+- **Cada registro lleva su propio `signUpId`.** Si alguien registra el correo de otra persona, no cambia la contraseña ni el intento de su dueño.
+- **Un correo ya registrado recibe la misma respuesta** que uno nuevo, para no revelar quién tiene cuenta.
+- **Sin grupo no se entra.** El cliente de Cognito es público y cualquiera puede crear una cuenta directamente en el pool; como el grupo lo pone `identity` al confirmar, esa cuenta recibe 403 en toda la API.
+- **Confirmar se puede repetir.** Cognito y Aurora no comparten transacción: si algo falla a mitad, reenviar la confirmación termina el registro.
+
+Límites actuales: el correo incluido en Cognito permite unos 50 envíos al día (para más hace falta Amazon SES); tras cerrar sesión, el access token ya emitido sirve hasta que vence (60 minutos); y un paciente nuevo no tiene médicos relacionados, porque aún no hay una operación para crear esa relación.
+
+En el perfil `local` no hay Cognito ni correo: las cuentas viven en memoria y el código siempre es `000000`.
+
+Los permisos del rol de la tarea sobre el pool están en [`deploy/identity/accounts.yml`](deploy/identity/accounts.yml):
+
+```powershell
+aws cloudformation deploy --stack-name redsalud-monolito-cuentas --template-file deploy/identity/accounts.yml --parameter-overrides UserPoolId=us-east-1_mqBxduh5C --capabilities CAPABILITY_IAM --tags Project=RedSalud-Andina Estudiante=<tu-usuario-IAM>
+```
+
+Para probar el registro en Postman, escribe `signUpEmail` y `signUpPassword` en el entorno, envía *Sign up*, copia en `signUpCode` el código que llega al correo y envía *Confirm sign up* y *Login*. Sin esos valores, la carpeta 09 omite el registro y prueba la sesión con el médico de ejemplo.
+
 ### Crear o actualizar el pool
 
-El pool lo crea [`tools/cognito-provisioner`](tools/cognito-provisioner), una aplicación Spring Boot de línea de comandos con AWS SDK v2. Usa las credenciales del AWS CLI de quien lo ejecuta (permisos mínimos en [`deploy/iam/cognito-provisioner-policy.json`](deploy/iam/cognito-provisioner-policy.json)). Es idempotente: si el pool, el cliente, un grupo o un usuario ya existen, los reutiliza, y deja a cada usuario solo en el grupo que dice el catálogo ([`application.yml`](tools/cognito-provisioner/src/main/resources/application.yml)).
+El pool lo crea [`tools/cognito-provisioner`](tools/cognito-provisioner), una aplicación Spring Boot de línea de comandos con AWS SDK v2. Usa las credenciales del AWS CLI de quien lo ejecuta (permisos mínimos en [`deploy/iam/cognito-provisioner-policy.json`](deploy/iam/cognito-provisioner-policy.json)). Es idempotente: si el cliente, un grupo o un usuario ya existen, los reutiliza; si el pool existe, le aplica la configuración del código; y deja a cada usuario solo en el grupo que dice el catálogo ([`application.yml`](tools/cognito-provisioner/src/main/resources/application.yml)).
 
 ```powershell
 mvn -B -pl tools/cognito-provisioner -am package -DskipTests
@@ -404,7 +442,7 @@ java -jar tools/cognito-provisioner/target/cognito-provisioner.jar
 
 | Recurso | Valor | Configuración |
 | --- | --- | --- |
-| User pool | `redsalud-andina-monolith` (`us-east-1_mqBxduh5C`) | Sin registro abierto (solo un administrador crea usuarios), username sin distinguir mayúsculas, contraseñas de 12+ caracteres con los cuatro tipos, recuperación solo por administrador, protección contra borrado. |
+| User pool | `redsalud-andina-monolith` (`us-east-1_mqBxduh5C`) | Registro abierto con código al correo, username sin distinguir mayúsculas, contraseñas de 12+ caracteres con los cuatro tipos, recuperación por correo verificado, protección contra borrado. |
 | Cliente | `redsalud-andina-api` (`artokg9jfrpu5r3v8gul30c1h`) | Público, sin secreto. `USER_PASSWORD_AUTH`, SRP y refresh. Access token de 60 min, refresh de 24 h. Oculta si un usuario existe y permite revocar tokens. |
 | Grupos | Los 6 de la tabla anterior | Sin rol de IAM: solo identifican al actor. |
 | Usuarios | Los 37 de la red del caso | Mismo id que en `identity`. Contraseñas generadas y guardadas en el secreto `redsalud-andina/cognito-demo-users`; nunca se imprimen. |

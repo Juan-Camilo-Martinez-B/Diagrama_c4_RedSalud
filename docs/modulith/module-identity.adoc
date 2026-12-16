@@ -5,6 +5,8 @@
 |Spring components
 |* `c.r.i.IdentityApplication`
 |Bean references
-|* `c.r.s.application.UnitOfWork` (in Núcleo compartido)
+|* `c.r.s.application.cqrs.QueryHandler` (in Núcleo compartido)
+* `c.r.s.application.cqrs.CommandHandler` (in Núcleo compartido)
+* `c.r.s.application.UnitOfWork` (in Núcleo compartido)
 * `c.r.s.application.messaging.OutboxRecorder` (in Núcleo compartido)
 |===

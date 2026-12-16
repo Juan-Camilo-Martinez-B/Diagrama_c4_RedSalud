@@ -7,6 +7,7 @@ import java.util.Optional;
 import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityProviderClient;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminCreateUserConfigType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AccountRecoverySettingType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.DefaultEmailOptionType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.DeletionProtectionType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ExplicitAuthFlowsType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.ListUserPoolClientsResponse;
@@ -21,17 +22,22 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolCli
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolDescriptionType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolMfaType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolPolicyType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserPoolType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UserAttributeUpdateSettingsType;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UsernameConfigurationType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.VerificationMessageTemplateType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.VerifiedAttributeType;
 
 /**
  * Crea o reutiliza el user pool y su cliente de aplicación.
  *
  * Decisiones de seguridad del pool:
- * - Sin registro abierto ({@code AllowAdminCreateUserOnly}): en un sistema clínico solo un administrador da
- *   de alta usuarios, y el rol real de cada uno vive en identity.
+ * - Registro abierto con correo verificado por código. Una cuenta nueva no da acceso por sí sola: el grupo
+ *   {@code pacientes} y el perfil los pone identity al confirmar el código, y sin grupo la API responde 403.
+ *   El personal clínico lo sigue dando de alta este aprovisionador.
  * - Inicio de sesión por username (el id de identity), sin distinguir mayúsculas.
  * - Política de contraseña de 12+ caracteres con mayúsculas, minúsculas, números y símbolos.
- * - Recuperación de cuenta solo por un administrador (no hay correo verificado).
+ * - Recuperación de cuenta por el correo verificado. Cambiar el correo exige verificar el nuevo.
  * - Protección contra borrado accidental.
  *
  * El cliente es público (sin secreto) porque lo usan Postman y curl: permite USER_PASSWORD_AUTH, SRP y
@@ -51,12 +57,12 @@ final class UserPoolProvisioner {
     }
 
     /**
-     * Devuelve el id del pool llamado {@code poolName}; si no existe lo crea. Falla si hay más de uno con ese
-     * nombre, porque no se puede saber cuál usar.
+     * Devuelve el id del pool llamado {@code poolName}: si existe le aplica esta configuración y si no, lo
+     * crea. Falla si hay más de uno con ese nombre, porque no se puede saber cuál usar.
      */
     ProvisionedResource ensurePool(ProvisionerProperties properties) {
         return findPool(properties.poolName())
-                .map(ProvisionedResource::existing)
+                .map(this::updatePool)
                 .orElseGet(() -> ProvisionedResource.created(createPool(properties)));
     }
 
@@ -113,13 +119,37 @@ final class UserPoolProvisioner {
                         .poolName(properties.poolName())
                         .usernameConfiguration(UsernameConfigurationType.builder().caseSensitive(false).build())
                         .policies(UserPoolPolicyType.builder().passwordPolicy(passwordPolicy()).build())
-                        .adminCreateUserConfig(AdminCreateUserConfigType.builder().allowAdminCreateUserOnly(true).build())
-                        .accountRecoverySetting(adminOnlyRecovery())
+                        .adminCreateUserConfig(openSignUp())
+                        .autoVerifiedAttributes(VerifiedAttributeType.EMAIL)
+                        .userAttributeUpdateSettings(verifyEmailBeforeUpdate())
+                        .verificationMessageTemplate(emailedCode())
+                        .accountRecoverySetting(recoveryByVerifiedEmail())
                         .mfaConfiguration(UserPoolMfaType.OFF)
                         .deletionProtection(DeletionProtectionType.ACTIVE)
                         .userPoolTags(Map.of("Project", "RedSalud-Andina", "ManagedBy", "cognito-provisioner")))
                 .userPool()
                 .id();
+    }
+
+    /**
+     * UpdateUserPool devuelve a su valor por defecto todo lo que no se envía: por eso manda la configuración
+     * completa y conserva las etiquetas y el plan que el pool ya tenía.
+     */
+    private ProvisionedResource updatePool(String poolId) {
+        UserPoolType current = cognito.describeUserPool(request -> request.userPoolId(poolId)).userPool();
+        cognito.updateUserPool(request -> request
+                .userPoolId(poolId)
+                .policies(UserPoolPolicyType.builder().passwordPolicy(passwordPolicy()).build())
+                .adminCreateUserConfig(openSignUp())
+                .autoVerifiedAttributes(VerifiedAttributeType.EMAIL)
+                .userAttributeUpdateSettings(verifyEmailBeforeUpdate())
+                .verificationMessageTemplate(emailedCode())
+                .accountRecoverySetting(recoveryByVerifiedEmail())
+                .mfaConfiguration(UserPoolMfaType.OFF)
+                .deletionProtection(DeletionProtectionType.ACTIVE)
+                .userPoolTier(current.userPoolTier())
+                .userPoolTags(current.userPoolTags()));
+        return ProvisionedResource.existing(poolId);
     }
 
     private String createClient(String poolId, ProvisionerProperties properties) {
@@ -156,9 +186,27 @@ final class UserPoolProvisioner {
                 .build();
     }
 
-    private static AccountRecoverySettingType adminOnlyRecovery() {
+    private static AdminCreateUserConfigType openSignUp() {
+        return AdminCreateUserConfigType.builder().allowAdminCreateUserOnly(false).build();
+    }
+
+    private static UserAttributeUpdateSettingsType verifyEmailBeforeUpdate() {
+        return UserAttributeUpdateSettingsType.builder()
+                .attributesRequireVerificationBeforeUpdate(VerifiedAttributeType.EMAIL).build();
+    }
+
+    /** Cognito usa el mismo mensaje para confirmar el registro y para recuperar la contraseña. */
+    private static VerificationMessageTemplateType emailedCode() {
+        return VerificationMessageTemplateType.builder()
+                .defaultEmailOption(DefaultEmailOptionType.CONFIRM_WITH_CODE)
+                .emailSubject("Tu código de RedSalud Andina")
+                .emailMessage("Tu código de RedSalud Andina es {####}. Si no lo pediste, ignora este correo.")
+                .build();
+    }
+
+    private static AccountRecoverySettingType recoveryByVerifiedEmail() {
         return AccountRecoverySettingType.builder()
-                .recoveryMechanisms(RecoveryOptionType.builder().name(RecoveryOptionNameType.ADMIN_ONLY).priority(1).build())
+                .recoveryMechanisms(RecoveryOptionType.builder().name(RecoveryOptionNameType.VERIFIED_EMAIL).priority(1).build())
                 .build();
     }
 }

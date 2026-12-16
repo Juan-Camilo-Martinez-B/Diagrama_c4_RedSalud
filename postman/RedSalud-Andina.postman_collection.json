@@ -1800,6 +1800,341 @@
           }
         }
       ]
+    },
+    {
+      "name": "09 Cuentas (registro y login)",
+      "item": [
+        {
+          "name": "Sign up",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('signUpId');",
+                  "pm.collectionVariables.unset('accountReady');",
+                  "const withCognito = Boolean(pm.environment.get('cognitoClientId'));",
+                  "const email = withCognito ? pm.environment.get('signUpEmail') : 'ana.' + Date.now() + '@example.com';",
+                  "const password = withCognito ? pm.environment.get('signUpPassword') : 'Local-' + Date.now() + '-a';",
+                  "if (!email || !password) {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.collectionVariables.set('accountEmail', email);",
+                  "  pm.collectionVariables.set('accountPassword', password);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registro recibido: 202', () => pm.response.to.have.status(202));",
+                  "pm.collectionVariables.set('signUpId', pm.response.json().signUpId);",
+                  "pm.test('El id lo genera el servidor', () => pm.expect(pm.response.json().signUpId).to.match(/^pac-[0-9a-f]{32}$/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{accountEmail}}\",\n  \"password\": \"{{accountPassword}}\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/sign-up",
+            "description": "Con Cognito envía un código al correo. Necesita signUpEmail y signUpPassword en el entorno (solo como valor actual); sin ellos se omite. En local usa un correo inventado."
+          }
+        },
+        {
+          "name": "Confirm with a wrong code: 409",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('signUpId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Código equivocado: 409', () => pm.response.to.have.status(409));",
+                  "pm.test('Código de error INVALID_CODE', () => pm.expect(pm.response.json().code).to.eql('INVALID_CODE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123456\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/sign-up/{{signUpId}}/confirmation",
+            "description": "Un código equivocado no crea la cuenta."
+          }
+        },
+        {
+          "name": "Confirm sign up",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const withCognito = Boolean(pm.environment.get('cognitoClientId'));",
+                  "const code = withCognito ? pm.environment.get('signUpCode') : '000000';",
+                  "if (!pm.collectionVariables.get('signUpId') || !code) {",
+                  "  pm.execution.skipRequest();",
+                  "} else {",
+                  "  pm.variables.set('accountCode', code);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cuenta confirmada: 204', () => pm.response.to.have.status(204));",
+                  "pm.collectionVariables.set('accountReady', 'true');",
+                  "pm.environment.set('signUpCode', '');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{accountCode}}\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/sign-up/{{signUpId}}/confirmation",
+            "description": "Crea el perfil en la base y da el grupo pacientes. Con Cognito, escribe en signUpCode el código que llegó al correo y envía esta petición; sin código se omite."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('accountReady')) {",
+                  "  pm.variables.set('loginUser', pm.collectionVariables.get('accountEmail'));",
+                  "  pm.variables.set('loginPassword', pm.collectionVariables.get('accountPassword'));",
+                  "} else {",
+                  "  const user = pm.environment.get('ruralDoctor');",
+                  "  pm.variables.set('loginUser', user);",
+                  "  pm.variables.set('loginPassword', JSON.parse(pm.environment.get('cognitoPasswords') || '{}')[user]);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sesión iniciada: 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Entrega los dos tokens', () => pm.expect(pm.response.json()).to.include.keys('accessToken', 'refreshToken'));",
+                  "pm.environment.set('accountRefreshToken', pm.response.json().refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user\": \"{{loginUser}}\",\n  \"password\": \"{{loginPassword}}\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/login",
+            "description": "Entra con la cuenta recién confirmada. Con Cognito, si no hay una, usa al médico rural de ejemplo."
+          }
+        },
+        {
+          "name": "Login with a wrong password: 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Credenciales rechazadas: 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user\": \"{{ruralDoctor}}\",\n  \"password\": \"no-es-la-clave\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/login",
+            "description": "La respuesta no dice si falló el usuario o la contraseña."
+          }
+        },
+        {
+          "name": "Refresh session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sesión renovada: 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Entrega otro access token', () => pm.expect(pm.response.json().accessToken).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{accountRefreshToken}}\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/refresh",
+            "description": "Pide otro access token sin enviar la contraseña."
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sesión cerrada: 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{accountRefreshToken}}\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/logout",
+            "description": "Revoca el refresh token."
+          }
+        },
+        {
+          "name": "Refresh after logout: 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('El refresh token revocado no sirve: 401', () => pm.response.to.have.status(401));",
+                  "pm.environment.unset('accountRefreshToken');",
+                  "pm.collectionVariables.unset('accountPassword');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{accountRefreshToken}}\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/refresh",
+            "description": "Después de cerrar sesión hay que volver a entrar."
+          }
+        },
+        {
+          "name": "Password recovery of an unknown email: 202",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde igual exista o no la cuenta: 202', () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nadie@example.com\"\n}"
+            },
+            "url": "{{identityUrl}}/auth/password-recovery",
+            "description": "No revela qué correos están registrados y no envía nada."
+          }
+        }
+      ]
     }
   ]
 }

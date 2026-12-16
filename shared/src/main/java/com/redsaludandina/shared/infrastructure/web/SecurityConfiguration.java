@@ -5,13 +5,19 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -36,6 +42,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class SecurityConfiguration implements WebMvcConfigurer {
 
+    /** Registro e inicio de sesión: se usan antes de tener un token. */
+    private static final String ACCOUNTS = "/auth/";
+
     private final boolean cognito;
 
     public SecurityConfiguration(@Value("${redsalud.security.cognito:false}") boolean cognito) {
@@ -43,7 +52,7 @@ public class SecurityConfiguration implements WebMvcConfigurer {
     }
 
     /**
-     * Con Cognito: toda petición autenticada + validación JWT por defecto (firma, exp, iss). Sin Cognito
+     * Con Cognito: toda petición autenticada y con grupo, salvo las cuentas ({@code POST /auth/**}) + validación JWT por defecto (firma, exp, iss). Sin Cognito
      * (local/pruebas): todo permitido y el usuario llega en X-User-Id.
      */
     @Bean
@@ -53,12 +62,28 @@ public class SecurityConfiguration implements WebMvcConfigurer {
         if (cognito) {
             http.authorizeHttpRequests(requests -> requests
                             .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
-                            .anyRequest().authenticated())
-                    .oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(CognitoGroupsConverter.create())));
+                            .requestMatchers(HttpMethod.POST, ACCOUNTS + "**").permitAll()
+                            .anyRequest().access((user, request) -> new AuthorizationDecision(hasGroup(user.get()))))
+                    .oauth2ResourceServer(server -> server.bearerTokenResolver(ignoringAccounts()).jwt(jwt -> jwt.jwtAuthenticationConverter(CognitoGroupsConverter.create())));
         } else {
             http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll());
         }
         return http.build();
+    }
+
+    /**
+     * Cualquiera puede crear una cuenta en el pool sin pasar por la API. Una así no tiene grupo, y sin grupo no
+     * entra a ningún endpoint, aunque su nombre coincida con el de un perfil de identity.
+     */
+    private static boolean hasGroup(Authentication user) {
+        return user.getAuthorities().stream().map(GrantedAuthority::getAuthority)
+                .anyMatch(authority -> authority.startsWith(CognitoGroupsConverter.AUTHORITY_PREFIX));
+    }
+
+    /** Un access token vencido no debe impedir renovar la sesión ni volver a iniciarla. */
+    private static BearerTokenResolver ignoringAccounts() {
+        DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
+        return request -> request.getRequestURI().startsWith(ACCOUNTS) ? null : header.resolve(request);
     }
 
     /**
