@@ -11,6 +11,7 @@
     "operatingSystemFamily": "LINUX"
   },
   "executionRoleArn": "arn:aws:iam::215152115229:role/redsalud-monolito-execution",
+  "taskRoleArn": "arn:aws:iam::215152115229:role/redsalud-monolito-task",
   "containerDefinitions": [
     {
       "name": "Monolito",
@@ -40,6 +41,14 @@
         {
           "name": "REDSALUD_COGNITO_CLIENT_ID",
           "value": "artokg9jfrpu5r3v8gul30c1h"
+        },
+        {
+          "name": "REDSALUD_S3_ATTACHMENTS",
+          "value": "redsalud-monolito-attachments-215152115229"
+        },
+        {
+          "name": "REDSALUD_KMS_ATTACHMENTS",
+          "value": "arn:aws:kms:us-east-1:215152115229:key/3a5b812f-e7ab-417a-938e-6533d09d28ce"
         }
       ],
       "secrets": [
