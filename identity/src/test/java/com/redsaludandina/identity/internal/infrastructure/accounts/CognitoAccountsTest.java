@@ -18,10 +18,12 @@ import software.amazon.awssdk.services.cognitoidentityprovider.CognitoIdentityPr
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminAddUserToGroupRequest;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.AdminGetUserResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.CodeMismatchException;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.ExpiredCodeException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.InitiateAuthResponse;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.LimitExceededException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.NotAuthorizedException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserStatusType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UsernameExistsException;
 
 /** Traducción entre la aplicación y Cognito. Los métodos del SDK reciben un Consumer del builder. */
 @SuppressWarnings("unchecked")
@@ -52,6 +54,8 @@ class CognitoAccountsTest {
     @Test
     void codeAndLimitErrorsAreTranslated() {
         when(cognito.confirmSignUp(any(Consumer.class))).thenThrow(CodeMismatchException.builder().build());
+        when(cognito.adminGetUser(any(Consumer.class)))
+                .thenReturn(AdminGetUserResponse.builder().userStatus(UserStatusType.UNCONFIRMED).build());
         when(cognito.resendConfirmationCode(any(Consumer.class))).thenThrow(LimitExceededException.builder().build());
 
         assertThatThrownBy(() -> accounts.confirm("id", "1")).isInstanceOf(InvalidCodeException.class);
@@ -60,13 +64,20 @@ class CognitoAccountsTest {
 
     @Test
     void confirmingTwiceIsAcceptedOnlyIfCognitoAlreadyConfirmedTheUser() {
-        when(cognito.confirmSignUp(any(Consumer.class))).thenThrow(NotAuthorizedException.builder().build());
+        when(cognito.confirmSignUp(any(Consumer.class))).thenThrow(ExpiredCodeException.builder().build());
         when(cognito.adminGetUser(any(Consumer.class)))
                 .thenReturn(AdminGetUserResponse.builder().userStatus(UserStatusType.CONFIRMED).build())
                 .thenReturn(AdminGetUserResponse.builder().userStatus(UserStatusType.UNCONFIRMED).build());
 
         assertThatCode(() -> accounts.confirm("id", "1")).doesNotThrowAnyException();
         assertThatThrownBy(() -> accounts.confirm("id", "1")).isInstanceOf(InvalidCodeException.class);
+    }
+
+    @Test
+    void aRetriedSignUpThatAlreadyCreatedTheUserIsNotAnError() {
+        when(cognito.signUp(any(Consumer.class))).thenThrow(UsernameExistsException.builder().build());
+
+        assertThatCode(() -> accounts.signUp("id", "ana@example.com", "Clave-segura-2026")).doesNotThrowAnyException();
     }
 
     @Test

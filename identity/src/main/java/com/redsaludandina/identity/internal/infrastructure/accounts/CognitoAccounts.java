@@ -25,6 +25,7 @@ import software.amazon.awssdk.services.cognitoidentityprovider.model.TooManyRequ
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotConfirmedException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserNotFoundException;
 import software.amazon.awssdk.services.cognitoidentityprovider.model.UserStatusType;
+import software.amazon.awssdk.services.cognitoidentityprovider.model.UsernameExistsException;
 
 /**
  * Credenciales y sesiones en el user pool de Cognito. Cognito guarda la contraseña y envía los códigos.
@@ -54,6 +55,9 @@ public final class CognitoAccounts implements CredentialStore, SessionIssuer {
             try {
                 return cognito.signUp(request -> request.clientId(clientId).username(userId).password(password)
                         .userAttributes(AttributeType.builder().name("email").value(email).build()));
+            } catch (UsernameExistsException retried) {
+                // El id es aleatorio: si ya existe, lo creó un reintento del SDK de esta misma petición.
+                return null;
             } catch (NotAuthorizedException closed) {
                 throw new IllegalStateException("El user pool no permite el registro abierto", closed);
             }
@@ -66,13 +70,16 @@ public final class CognitoAccounts implements CredentialStore, SessionIssuer {
             try {
                 return cognito.confirmSignUp(request -> request.clientId(clientId).username(userId)
                         .confirmationCode(code));
-            } catch (NotAuthorizedException rejected) {
+            } catch (NotAuthorizedException | CodeMismatchException | ExpiredCodeException rejected) {
                 return requireConfirmed(userId);
             }
         });
     }
 
-    /** Cognito rechaza confirmar dos veces; si la cuenta ya está confirmada, el código se usó antes. */
+    /**
+     * Un código ya usado se rechaza igual que uno equivocado. Si la cuenta está confirmada, alguien ya demostró
+     * que el correo es suyo y solo falta terminar el registro en identity.
+     */
     private UserStatusType requireConfirmed(String userId) {
         UserStatusType status = cognito.adminGetUser(request -> request.userPoolId(userPoolId).username(userId))
                 .userStatus();
