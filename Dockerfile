@@ -3,7 +3,7 @@
 # contextos, UN proceso y UN puerto (8080). El balanceador (ALB) revisa /actuator/health.
 
 # ---------- Etapa 1: compilar el JAR único ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/root/.m2 \
